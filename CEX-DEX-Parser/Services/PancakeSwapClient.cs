@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using CEX_DEX_Parser.Models;
 
@@ -5,122 +6,185 @@ namespace CEX_DEX_Parser.Services
 {
     public class PancakeSwapClient
     {
-        private readonly HttpClient _http;
+        private readonly HttpClient _quote;        // swap.pancakeswap.com — prices
+        private readonly HttpClient _dexScreener;  // DexScreener — volume only
         private readonly ILogger<PancakeSwapClient> _logger;
 
-        // PancakeSwap is a BSC-based DEX.
-        // We use DexScreener to fetch prices — filtered to dexId "pancakeswap" on chainId "bsc".
-        // BEP-20 token contract addresses on Binance Smart Chain:
-        private static readonly Dictionary<string, string> BscTokenAddresses = new(StringComparer.OrdinalIgnoreCase)
+        private const string Usdt = "0x55d398326f99059fF775485246999027B3197955"; // BSC-USD
+        private const int UsdtDecimals = 18;
+        private const string Placeholder = "0x1111111111111111111111111111111111111111";
+
+        private const decimal TradeSizeUsd = 500m;
+        private const int MaxImpactBps = 100;          // >1% impact on either leg = too thin
+        private const decimal MinRoundTrip = 0.97m;    // must get back >= 97% of the $500
+
+        // BEP-20 token contract addresses on BNB Smart Chain
+        private static readonly Dictionary<string, string> Tokens = new(StringComparer.OrdinalIgnoreCase)
         {
-            { "BTC",  "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c" }, // BTCB (Binance-pegged BTC)
-            { "ETH",  "0x2170Ed0880ac9A755fd29B2688956BD959F933F8" }, // Binance-pegged ETH
+            { "BTC",  "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c" }, // BTCB
+            { "ETH",  "0x2170Ed0880ac9A755fd29B2688956BD959F933F8" },
             { "BNB",  "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" }, // WBNB
-            { "SOL",  "0x570A5D26f7765Ecb712C0924E4De545B89fD43dF" }, // Binance-pegged SOL
-            { "ADA",  "0x3EE2200Efb3400fAbB9AacF31297cBdD1d435D47" }, // Binance-pegged ADA
-            { "DOT",  "0x7083609fCE4d1d8Dc0C979AAb8c869Ea2C873402" }, // Binance-pegged DOT
-            { "XRP",  "0x1D2F0da169ceB9fC7B3144628dB156f3F6c60dBE" }, // Binance-pegged XRP
-            { "DOGE", "0xbA2aE424d960c26247Dd6c32edC70B295c744C43" }, // Binance-pegged DOGE
-            { "LTC",  "0x4338665CBB7B2485A8855A139b75D5e34AB0DB94" }, // Binance-pegged LTC
-            { "AVAX", "0x1CE0c2827e2eF14D5C4f29a091d735A204794041" }, // Binance-pegged AVAX
-            //{ "TON",  "0x76A797A59Ba2C17726896976B7B3747BfD1d220f" }, // Toncoin on BSC
-            { "AAVE", "0xfb6115445Bff7b52FeB98650C87f44907E58f802" }, // Binance-pegged AAVE
-            { "ARB",  "0xa050FFb3eEb8200eEB7F61ce34FF644420FD3522" }, // Arbitrum on BSC
-            { "LINK", "0xF8A0BF9cF54Bb92F17374d9e9A321E6a111A51bD" }, // Binance-pegged Chainlink
-            { "TRX",  "0xCE7de646e7208a4Ef112cb6ed5038FA6cC6b12E3" }, // TRON on BSC
-            { "XLM",  "0x43c934A84a843fE4020B5f30347791d49d067b49" }, // Stellar on BSC
-            { "SHIB", "0x2859e4544C4bB03966803b044A93563Bd2D0DD4D" }, // Binance-pegged SHIB
-            { "PEPE", "0x25d887Ce7a35172C62FeBFD67a1856F20FaEbb00" }  // PEPE on BSC
- 
-            // NOT ADDED — no official Binance-pegged BEP20 with real PancakeSwap liquidity:
-            // SUI   — native to Sui Network, no official BSC bridge with PancakeSwap depth
-            // APEX  — ApeX Protocol is on Ethereum/L2, no meaningful BSC presence
-            // STRK  — StarkNet token is ERC-20 on Ethereum only, BSC versions are unverified clones
-            // TRUMP — no official BEP20, only low-liquidity meme clones on BSC
+            { "SOL",  "0x570A5D26f7765Ecb712C0924E4De545B89fD43dF" },
+            { "ADA",  "0x3EE2200Efb3400fAbB9AacF31297cBdD1d435D47" },
+            { "DOT",  "0x7083609fCE4d1d8Dc0C979AAb8c869Ea2C873402" },
+            { "XRP",  "0x1D2F0da169ceB9fC7B3144628dB156f3F6c60dBE" },
+            { "DOGE", "0xbA2aE424d960c26247Dd6c32edC70B295c744C43" },
+            { "LTC",  "0x4338665CBB7B2485A8855A139b75D5e34AB0DB94" },
+            { "AVAX", "0x1CE0c2827e2eF14D5C4f29a091d735A204794041" },
+            { "AAVE", "0xfb6115445Bff7b52FeB98650C87f44907E58f802" },
+            { "ARB",  "0xa050FFb3eEb8200eEB7F61ce34FF644420FD3522" },
+            { "LINK", "0xF8A0BF9cF54Bb92F17374d9e9A321E6a111A51bD" },
+            { "TRX",  "0xCE7de646e7208a4Ef112cb6ed5038FA6cC6b12E3" },
+            // { "XLM",  "0x43c934A84a843fE4020B5f30347791d49d067b49" }, No possible routes
+            { "SHIB", "0x2859e4544C4bB03966803b044A93563Bd2D0DD4D" },
+            { "PEPE", "0x25d887Ce7a35172C62FeBFD67a1856F20FaEbb00" },
+
+            // NOT ADDED — no official BEP-20 with real PancakeSwap liquidity:
+            // SUI, APEX, STRK, TRUMP
         };
 
         public PancakeSwapClient(IHttpClientFactory factory, ILogger<PancakeSwapClient> logger)
         {
-            _http = factory.CreateClient("PancakeSwap");
+            _quote = factory.CreateClient("PancakeQuote");
+            _dexScreener = factory.CreateClient("PancakeSwap");
             _logger = logger;
         }
 
         public async Task<ExchangePrice?> GetPriceAsync(string symbol)
         {
-            var baseAsset = symbol.Split('/')[0].ToUpper();
-
-            if (!BscTokenAddresses.TryGetValue(baseAsset, out var address))
+            var asset = symbol.Split('/')[0].ToUpper();
+            if (!Tokens.TryGetValue(asset, out var token))
             {
-                _logger.LogWarning("PancakeSwap: no BSC token address mapped for {Asset}", baseAsset);
+                _logger.LogWarning("PancakeSwap: no BSC token mapped for {Asset}", asset);
                 return null;
             }
 
+            // Volume runs in parallel with the quotes; it never affects the price
+            var volumeTask = GetVolumeUsdAsync(token);
+
+            // Leg 1 - buy: $500 USDT -> token
+            var usdtIn = new BigInteger(TradeSizeUsd) * BigInteger.Pow(10, UsdtDecimals);
+            var buy = await QuoteAsync(Usdt, token, usdtIn);
+            if (buy is null) return null;
+            var (tokensOutRaw, buyImpact, tokenDecimals) = buy.Value;
+
+            // Leg 2 - sell back: token -> USDT
+            var sell = await QuoteAsync(token, Usdt, tokensOutRaw);
+            if (sell is null) return null;
+            var (usdtBackRaw, sellImpact, _) = sell.Value;
+
+            var tokens = ToDecimal(tokensOutRaw, tokenDecimals);
+            var usdtBack = ToDecimal(usdtBackRaw, UsdtDecimals);
+            if (tokens <= 0 || usdtBack <= 0) return Reject(symbol, "zero output");
+
+            // Trust checks
+            if (buyImpact > MaxImpactBps || sellImpact > MaxImpactBps)
+                return Reject(symbol, $"price impact buy {buyImpact} / sell {sellImpact} bps");
+
+            var roundTrip = usdtBack / TradeSizeUsd;
+            if (roundTrip < MinRoundTrip)
+                return Reject(symbol, $"round trip returned {roundTrip:P2} of ${TradeSizeUsd}");
+
+            var buyPrice = TradeSizeUsd / tokens;   // what you pay per token
+            var sellPrice = usdtBack / tokens;      // what you get per token
+            var mid = (buyPrice + sellPrice) / 2;
+
+            _logger.LogDebug("PancakeSwap {Symbol}: buy {Buy} sell {Sell} mid {Mid}",
+                symbol, buyPrice, sellPrice, mid);
+
+            return new ExchangePrice
+            {
+                Exchange = "PancakeSwap",
+                Symbol = symbol,
+                Price = mid,
+                Volume24h = await volumeTask,
+                Timestamp = DateTime.UtcNow
+            };
+        }
+
+        // Returns (outputAmountRaw, priceImpactBps, outputTokenDecimals)
+        private async Task<(BigInteger Out, int ImpactBps, int OutDecimals)?> QuoteAsync(
+            string tokenIn, string tokenOut, BigInteger amountRaw)
+        {
             try
             {
-                // DexScreener returns all pairs for a given token across every DEX.
-                // We filter to PancakeSwap pairs on BSC and pick the highest volume one.
-                var response = await _http.GetAsync($"/latest/dex/tokens/{address}");
-                response.EnsureSuccessStatusCode();
+                var url = $"/v1/quote?chainId=56&tokenIn={tokenIn}&tokenOut={tokenOut}" +
+                          $"&amount={amountRaw}&recipient={Placeholder}&slippageTolerance=0.005";
 
-                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-
-                if (!doc.RootElement.TryGetProperty("pairs", out var pairs) ||
-                    pairs.ValueKind != JsonValueKind.Array)
+                using var res = await _quote.GetAsync(url);
+                if (!res.IsSuccessStatusCode)
                 {
-                    _logger.LogWarning("PancakeSwap: DexScreener returned no pairs for {Symbol}", symbol);
+                    if ((int)res.StatusCode == 404)
+                        _logger.LogDebug("Pancake quote {In}->{Out}: no route", tokenIn, tokenOut);
+                    else
+                        _logger.LogWarning("Pancake quote {In}->{Out}: HTTP {Status}", tokenIn, tokenOut, (int)res.StatusCode);
                     return null;
                 }
 
-                JsonElement? bestPair = null;
-                decimal bestVolume = -1;
+                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                if (!doc.RootElement.TryGetProperty("best", out var best)) return null;
 
-                foreach (var pair in pairs.EnumerateArray())
-                {
-                    var dexId = pair.TryGetProperty("dexId", out var d) ? d.GetString() : null;
-                    var chainId = pair.TryGetProperty("chainId", out var c) ? c.GetString() : null;
+                var outRaw = BigInteger.Parse(best.GetProperty("outputAmount").GetString()!);
+                // Use market impact without the pool fee; fall back to the fee-inclusive value
+                var impact = best.TryGetProperty("priceImpactBpsWithoutFee", out var noFee)
+                    ? noFee.GetInt32()
+                    : best.GetProperty("priceImpactBps").GetInt32();
 
-                    if (dexId == null || !dexId.StartsWith("pancakeswap", StringComparison.OrdinalIgnoreCase))
-                        continue;
+                // Decimals of the output token = last token in the route path
+                var path = best.GetProperty("agg").GetProperty("routes")[0].GetProperty("path");
+                var outDecimals = path[path.GetArrayLength() - 1].GetProperty("decimals").GetInt32();
 
-                    if (chainId != "bsc")
-                        continue;
-
-                    decimal volume = 0;
-                    if (pair.TryGetProperty("volume", out var volEl) &&
-                        volEl.TryGetProperty("h24", out var h24))
-                    {
-                        volume = h24.ValueKind == JsonValueKind.Number ? h24.GetDecimal() : 0;
-                    }
-
-                    if (volume > bestVolume)
-                    {
-                        bestVolume = volume;
-                        bestPair = pair;
-                    }
-                }
-
-                if (bestPair == null)
-                {
-                    _logger.LogWarning("PancakeSwap: no matching pair found on BSC for {Symbol}", symbol);
-                    return null;
-                }
-
-                var priceUsd = bestPair.Value.GetProperty("priceUsd").GetString();
-
-                return new ExchangePrice
-                {
-                    Exchange = "PancakeSwap",
-                    Symbol = symbol,
-                    Price = decimal.Parse(priceUsd!),
-                    Volume24h = bestVolume,
-                    Timestamp = DateTime.UtcNow
-                };
+                return (outRaw, impact, outDecimals);
             }
             catch (Exception ex)
             {
-                _logger.LogWarning("PancakeSwap fetch failed for {Symbol}: {Message}", symbol, ex.Message);
+                _logger.LogWarning("Pancake quote failed {In}->{Out}: {Message}", tokenIn, tokenOut, ex.Message);
                 return null;
             }
         }
+
+        // Total 24h USD volume across all PancakeSwap BSC pairs containing the token.
+        // Volume only — never used for price. Failure returns 0 and never blocks the price.
+        private async Task<decimal> GetVolumeUsdAsync(string address)
+        {
+            try
+            {
+                using var res = await _dexScreener.GetAsync($"/latest/dex/tokens/{address}");
+                if (!res.IsSuccessStatusCode) return 0;
+
+                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                if (!doc.RootElement.TryGetProperty("pairs", out var pairs) ||
+                    pairs.ValueKind != JsonValueKind.Array)
+                    return 0;
+
+                decimal total = 0;
+                foreach (var p in pairs.EnumerateArray())
+                {
+                    if (!p.TryGetProperty("chainId", out var c) || c.GetString() != "bsc") continue;
+                    if (!p.TryGetProperty("dexId", out var d) ||
+                        !(d.GetString() ?? "").StartsWith("pancakeswap", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    if (p.TryGetProperty("volume", out var v) &&
+                        v.TryGetProperty("h24", out var h) &&
+                        h.ValueKind == JsonValueKind.Number)
+                        total += h.GetDecimal();
+                }
+                return total;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("DexScreener volume failed for {Address}: {Message}", address, ex.Message);
+                return 0;
+            }
+        }
+
+        private ExchangePrice? Reject(string symbol, string reason)
+        {
+            _logger.LogWarning("PancakeSwap {Symbol}: price UNTRUSTED - {Reason}", symbol, reason);
+            return null;
+        }
+
+        private static decimal ToDecimal(BigInteger raw, int decimals) =>
+            (decimal)raw / (decimal)BigInteger.Pow(10, decimals);
     }
 }

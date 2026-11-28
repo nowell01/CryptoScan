@@ -1,5 +1,6 @@
-using System.Text.Json;
 using CEX_DEX_Parser.Models;
+using System.Globalization;
+using System.Text.Json;
 
 namespace CEX_DEX_Parser.Services
 {
@@ -16,30 +17,41 @@ namespace CEX_DEX_Parser.Services
 
         public async Task<ExchangePrice?> GetPriceAsync(string symbol)
         {
-            // Coinbase uses dash separator and USD: BTC/USDT -> BTC-USD
-            var coinbaseSymbol = symbol.Replace("/USDT", "-USD").Replace("/", "-");
-            try
+            var baseAsset = symbol.Split('/')[0].ToUpper();
+            // Try the USDT market first, fall back to USD (many Coinbase pairs are USD-only)
+            foreach (var product in new[] { $"{baseAsset}-USDT", $"{baseAsset}-USD" })
             {
-                var response = await _http.GetAsync($"/v2/prices/{coinbaseSymbol}/spot");
-                response.EnsureSuccessStatusCode();
-
-                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                var data = doc.RootElement.GetProperty("data");
-
-                return new ExchangePrice
+                try
                 {
-                    Exchange = "Coinbase",
-                    Symbol = symbol,
-                    Price = decimal.Parse(data.GetProperty("amount").GetString()!),
-                    Volume24h = 0, // Coinbase spot endpoint does not return volume
-                    Timestamp = DateTime.UtcNow
-                };
+                    using var res = await _http.GetAsync($"/products/{product}/ticker");
+                    if (!res.IsSuccessStatusCode)
+                    {
+                        var body = await res.Content.ReadAsStringAsync();
+                        _logger.LogWarning("Coinbase {Url} -> HTTP {Status}: {Body}",
+                            new Uri(_http.BaseAddress!, $"/products/{product}/ticker"), (int)res.StatusCode, body);
+                        continue;
+                    }
+
+                    using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                    var root = doc.RootElement;
+                    var price = decimal.Parse(root.GetProperty("price").GetString()!, CultureInfo.InvariantCulture);
+                    var baseVol = decimal.Parse(root.GetProperty("volume").GetString()!, CultureInfo.InvariantCulture);
+
+                    return new ExchangePrice
+                    {
+                        Exchange = "Coinbase",
+                        Symbol = symbol,
+                        Price = price,
+                        Volume24h = baseVol * price,                 // tokens -> USD
+                        Timestamp = DateTime.UtcNow
+                    };
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning("Coinbase fetch failed for {Product}: {Message}", product, ex.Message);
+                }
             }
-            catch (Exception ex)
-            {
-                _logger.LogWarning("Coinbase fetch failed for {Symbol}: {Message}", symbol, ex.Message);
-                return null;
-            }
+            return null;
         }
     }
 }

@@ -1,5 +1,6 @@
-using System.Text.Json;
 using CEX_DEX_Parser.Models;
+using System.Globalization;
+using System.Text.Json;
 
 namespace CEX_DEX_Parser.Services
 {
@@ -20,24 +21,23 @@ namespace CEX_DEX_Parser.Services
             var kuCoinSymbol = symbol.Replace("/", "-");
             try
             {
-                var response = await _http.GetAsync($"/api/v1/market/orderbook/level1?symbol={kuCoinSymbol}");
+                var response = await _http.GetAsync($"/api/v1/market/stats?symbol={kuCoinSymbol}");
                 response.EnsureSuccessStatusCode();
 
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 var data = doc.RootElement.GetProperty("data");
+                var last = data.GetProperty("last").GetString();
 
-                if (data.ValueKind == JsonValueKind.Null)
-                {
-                    _logger.LogWarning("KuCoin returned null data for {Symbol}", symbol);
-                    return null;
-                }
+                if (string.IsNullOrEmpty(last)) return null;      // unknown symbol -> null fields
+
+                var volValue = data.GetProperty("volValue").GetString();
 
                 return new ExchangePrice
                 {
                     Exchange = "KuCoin",
                     Symbol = symbol,
-                    Price = decimal.Parse(data.GetProperty("price").GetString()!),
-                    Volume24h = 0,
+                    Price = decimal.Parse(last, CultureInfo.InvariantCulture),
+                    Volume24h = string.IsNullOrEmpty(volValue) ? 0 : decimal.Parse(volValue, CultureInfo.InvariantCulture),
                     Timestamp = DateTime.UtcNow
                 };
             }
