@@ -41,7 +41,7 @@ namespace CEX_DEX_Parser.Services
                     Exchange = "Bybit",
                     Symbol = symbol,
                     Price = decimal.Parse(ticker.GetProperty("lastPrice").GetString()!),
-                    Volume24h = decimal.Parse(ticker.GetProperty("volume24h").GetString()!),
+                    Volume24h = decimal.Parse(ticker.GetProperty("turnover24h").GetString()!),
                     Timestamp = DateTime.UtcNow
                 };
             }

@@ -54,6 +54,7 @@ builder.Services.AddHttpClient("Binance", c =>
 builder.Services.AddHttpClient("Coinbase", c =>
 {
     c.BaseAddress = new Uri(builder.Configuration["ExchangeApis:Coinbase"]!);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("CryptoScan/1.0"); // User-Agent required by Coinbase API
     c.Timeout = TimeSpan.FromSeconds(10);
 });
 builder.Services.AddHttpClient("KuCoin", c =>
@@ -74,6 +75,11 @@ builder.Services.AddHttpClient("OKX", c =>
 builder.Services.AddHttpClient("PancakeSwap", c =>
 {
     c.BaseAddress = new Uri(builder.Configuration["ExchangeApis:PancakeSwap"]!);
+    c.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddHttpClient("PancakeQuote", c =>
+{
+    c.BaseAddress = new Uri("https://swap.pancakeswap.com");
     c.Timeout = TimeSpan.FromSeconds(10);
 });
 builder.Services.AddHttpClient("Hyperliquid", c =>
