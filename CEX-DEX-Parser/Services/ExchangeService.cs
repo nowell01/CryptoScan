@@ -1,4 +1,5 @@
 using CEX_DEX_Parser.Models;
+using CEX_DEX_Parser.Services.ExchangeClients;
 
 namespace CEX_DEX_Parser.Services
 {

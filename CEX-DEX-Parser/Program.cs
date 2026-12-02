@@ -1,6 +1,7 @@
 using CEX_DEX_Parser.Data;
 using CEX_DEX_Parser.Hubs;
 using CEX_DEX_Parser.Services;
+using CEX_DEX_Parser.Services.ExchangeClients;
 using CEX_DEX_Parser.Services.Insights;
 using CEX_DEX_Parser.Services.LLM;
 using CEX_DEX_Parser.Services.Storage;

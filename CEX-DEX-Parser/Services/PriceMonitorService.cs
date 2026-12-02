@@ -9,15 +9,7 @@ namespace CEX_DEX_Parser.Services
         private readonly ILogger<PriceMonitorService> _logger;
         private readonly TimeSpan _interval = TimeSpan.FromMinutes(5);
 
-        // Same default pairs as PricesController — single source of truth
-        private static readonly string[] DefaultPairs =
-        {
-            "BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "SUI/USDT",
-            "DOGE/USDT", "ADA/USDT", "LTC/USDT", "AVAX/USDT", "GRAM/USDT",
-            "AAVE/USDT", "APEX/USDT", "ARB/USDT", "BNB/USDT", "STRK/USDT",
-            "TRX/USDT", "PEPE/USDT", "LINK/USDT", "TRUMP/USDT", "SHIB/USDT",
-            "XLM/USDT"
-        };
+        // Same default pairs as PricesController — TrackedPairs.cs is a single source of truth
 
         public PriceMonitorService(IServiceProvider services, ILogger<PriceMonitorService> logger)
         {
@@ -53,7 +45,7 @@ namespace CEX_DEX_Parser.Services
             var priceHistory = scope.ServiceProvider.GetRequiredService<IPriceHistoryStore>();
             var detector = scope.ServiceProvider.GetRequiredService<ArbitrageDetector>();
 
-            var comparisons = await exchangeService.GetAllComparisonsAsync(DefaultPairs);
+            var comparisons = await exchangeService.GetAllComparisonsAsync(TrackedPairs.Default);
 
             // Save the whole scan in one database write (was one full-file rewrite per symbol)
             try

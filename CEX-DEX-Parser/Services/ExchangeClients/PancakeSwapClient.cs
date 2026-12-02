@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using CEX_DEX_Parser.Models;
 
-namespace CEX_DEX_Parser.Services
+namespace CEX_DEX_Parser.Services.ExchangeClients
 {
     public class PancakeSwapClient
     {
