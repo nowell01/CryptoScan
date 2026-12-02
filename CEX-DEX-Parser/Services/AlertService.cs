@@ -44,8 +44,8 @@ namespace CEX_DEX_Parser.Services
                 return $"""
                     <b>Arbitrage Alert {alert.Symbol}</b>
 
-                    <b>Buy on:</b>  {alert.LowExchange}  @ ${alert.LowPrice:N2}
-                    <b>Sell on:</b> {alert.HighExchange} @ ${alert.HighPrice:N2}
+                    <b>Buy on:</b>  {alert.LowExchange}  @ ${alert.LowPrice:0.##########}
+                    <b>Sell on:</b> {alert.HighExchange} @ ${alert.HighPrice:0.##########}
 
                     <b>Spread:</b> {alert.SpreadPercent:F2}%
                     {alert.TriggeredAt:yyyy-MM-dd HH:mm:ss} UTC

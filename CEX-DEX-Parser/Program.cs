@@ -1,6 +1,7 @@
 using CEX_DEX_Parser.Data;
 using CEX_DEX_Parser.Hubs;
 using CEX_DEX_Parser.Services;
+using CEX_DEX_Parser.Services.ExchangeClients;
 using CEX_DEX_Parser.Services.Insights;
 using CEX_DEX_Parser.Services.LLM;
 using CEX_DEX_Parser.Services.Storage;
@@ -8,7 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
-using Telegram.Bot;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,7 +24,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// CORS — allow React dev server
+// CORS — allow React dev server, Vercel preview deployments, and production domain
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowReact", policy =>
@@ -38,7 +39,9 @@ builder.Services.AddCors(options =>
               )
               .AllowAnyHeader()
               .AllowAnyMethod()
-              .AllowCredentials();
+              .AllowCredentials()
+              .WithExposedHeaders("X-Prices-Updated")
+              .SetPreflightMaxAge(TimeSpan.FromHours(1));
     });
 });
 
@@ -117,6 +120,9 @@ builder.Services.AddRateLimiter(o =>
         w.QueueLimit = 0;
     });
 });
+// Postgres health check
+builder.Services.AddHealthChecks()
+    .AddCheck<PostgresHealthCheck>("postgres", tags: new[] { "ready" });
 
 // Application services
 builder.Services.AddSingleton<IChatIdStore, DbChatIdStore>();
@@ -124,6 +130,7 @@ builder.Services.AddSingleton<IAlertLogStore, DbAlertLogStore>();
 builder.Services.AddSingleton<IPriceHistoryStore, DbPriceHistoryStore>();
 builder.Services.AddSingleton<ITelegramNotifier, TelegramNotifier>();
 builder.Services.AddSingleton<ArbitrageDetector>();
+builder.Services.AddSingleton<PriceCache>();
 
 builder.Services.AddScoped<BinanceClient>();
 builder.Services.AddScoped<CoinbaseClient>();
@@ -147,6 +154,7 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.UseHttpsRedirection();
 }
 
 using (var scope = app.Services.CreateScope())
@@ -156,34 +164,13 @@ using (var scope = app.Services.CreateScope())
     await db.Database.MigrateAsync();
 }
 
-if (args.Contains("--import-json"))
-{
-    var idx = Array.IndexOf(args, "--import-json");
-    var dir = idx + 1 < args.Length && !args[idx + 1].StartsWith("--")
-        ? args[idx + 1]
-        : Path.Combine(builder.Environment.ContentRootPath, "data-backup");
-
-    using var scope = app.Services.CreateScope();
-    var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-    var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    await using var db = await factory.CreateDbContextAsync();
-    await JsonImporter.RunAsync(db, dir, log);
-    return;
-}
-
 app.UseCors("AllowReact");
-app.UseHttpsRedirection();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();
 
-app.MapControllers();
-// Register webhook with Telegram on startup
-var bot = app.Services.GetRequiredService<ITelegramNotifier>();
-var botClient = new TelegramBotClient(app.Configuration["Telegram:BotToken"]!);
-await botClient.SetWebhook(
-    url: "https://cex-dex-parser-h7b3f0gwbyfah7ft.canadacentral-01.azurewebsites.net/api/telegram/webhook"
-);
 app.MapHub<AlertHub>("/hubs/alerts");
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.Run();

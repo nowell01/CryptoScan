@@ -2,7 +2,7 @@ using CEX_DEX_Parser.Models;
 using System.Globalization;
 using System.Text.Json;
 
-namespace CEX_DEX_Parser.Services
+namespace CEX_DEX_Parser.Services.ExchangeClients
 {
     public class KuCoinClient
     {

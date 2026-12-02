@@ -7,44 +7,42 @@ namespace CEX_DEX_Parser.Services
     {
         private readonly IServiceProvider _services;
         private readonly ILogger<PriceMonitorService> _logger;
-        private readonly TimeSpan _interval = TimeSpan.FromMinutes(5);
+        private readonly PriceCache _cache;
+        private readonly TimeSpan _priceInterval = TimeSpan.FromSeconds(30);  // dashboard cache refresh
+        private readonly TimeSpan _alertInterval = TimeSpan.FromMinutes(5);   // history + alerts
+        private DateTime _lastAlertCheck = DateTime.MinValue;
 
-        // Same default pairs as PricesController — single source of truth
-        private static readonly string[] DefaultPairs =
-        {
-            "BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "SUI/USDT",
-            "DOGE/USDT", "ADA/USDT", "LTC/USDT", "AVAX/USDT", "GRAM/USDT",
-            "AAVE/USDT", "APEX/USDT", "ARB/USDT", "BNB/USDT", "STRK/USDT",
-            "TRX/USDT", "PEPE/USDT", "LINK/USDT", "TRUMP/USDT", "SHIB/USDT",
-            "XLM/USDT"
-        };
+        // Same default pairs as PricesController — TrackedPairs.cs is a single source of truth
 
-        public PriceMonitorService(IServiceProvider services, ILogger<PriceMonitorService> logger)
+        public PriceMonitorService(IServiceProvider services, ILogger<PriceMonitorService> logger, PriceCache cache)
         {
             _services = services;
             _logger = logger;
+            _cache = cache;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             _logger.LogInformation("Price monitor started.");
 
-            while (!stoppingToken.IsCancellationRequested)
+            using var timer = new PeriodicTimer(_priceInterval);
+
+            do
             {
                 try
                 {
-                    await RunCheckAsync();
+                    await RunCycleAsync();
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Error in price monitor cycle.");
                 }
-
-                await Task.Delay(_interval, stoppingToken);
             }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
+        
 
-        private async Task RunCheckAsync()
+        private async Task RunCycleAsync()
         {
             // Resolve scoped services manually since BackgroundService is a singleton
             using var scope = _services.CreateScope();
@@ -53,7 +51,13 @@ namespace CEX_DEX_Parser.Services
             var priceHistory = scope.ServiceProvider.GetRequiredService<IPriceHistoryStore>();
             var detector = scope.ServiceProvider.GetRequiredService<ArbitrageDetector>();
 
-            var comparisons = await exchangeService.GetAllComparisonsAsync(DefaultPairs);
+            var comparisons = await exchangeService.GetAllComparisonsAsync(TrackedPairs.Default);
+
+            // 1. Every 30 s: refresh the cache the dashboard reads from
+            _cache.Set(comparisons);
+
+            if (DateTime.UtcNow - _lastAlertCheck < _alertInterval) return;
+            _lastAlertCheck = DateTime.UtcNow;
 
             // Save the whole scan in one database write (was one full-file rewrite per symbol)
             try
