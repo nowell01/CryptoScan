@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -119,6 +120,9 @@ builder.Services.AddRateLimiter(o =>
         w.QueueLimit = 0;
     });
 });
+// Postgres health check
+builder.Services.AddHealthChecks()
+    .AddCheck<PostgresHealthCheck>("postgres", tags: new[] { "ready" });
 
 // Application services
 builder.Services.AddSingleton<IChatIdStore, DbChatIdStore>();
@@ -150,6 +154,7 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.UseHttpsRedirection();
 }
 
 using (var scope = app.Services.CreateScope())
@@ -160,11 +165,12 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseCors("AllowReact");
-app.UseHttpsRedirection();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();
 
 app.MapHub<AlertHub>("/hubs/alerts");
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.Run();
