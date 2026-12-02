@@ -1,5 +1,6 @@
 ﻿namespace CEX_DEX_Parser.Services
 {
+    // The only one source of truth for the default tracked pairs
     public static class TrackedPairs
     {
         public static readonly string[] Default =

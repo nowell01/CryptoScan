@@ -9,9 +9,26 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-function formatPrice(n) {
-  if (n >= 1000) return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return n.toFixed(4);
+export function formatPrice(value) {
+    if (value == null || isNaN(value)) return '—';
+    const n = Number(value);
+    if (n === 0) return '$0';
+
+    const abs = Math.abs(n);
+    let decimals;
+    if (abs >= 1000) decimals = 2;        // $59,436.30
+    else if (abs >= 1) decimals = 4;      // $70.4209
+    else if (abs >= 0.01) decimals = 6;   // $0.299450
+    else {
+        // tiny prices: show 4 significant digits, e.g. $0.00001234
+        const leadingZeros = Math.floor(-Math.log10(abs));
+        decimals = Math.min(leadingZeros + 4, 12);
+    }
+
+    return '$' + n.toLocaleString('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+    });
 }
 
 export default function AlertItem({ alert, isNew }) {
@@ -45,9 +62,9 @@ export default function AlertItem({ alert, isNew }) {
       </div>
 
       <div className="alert-prices">
-        <span className="alert-price-val">${formatPrice(highPrice)}</span>
+        <span className="alert-price-val">{formatPrice(highPrice)}</span>
         <span className="alert-price-sep">→</span>
-        <span className="alert-price-val">${formatPrice(lowPrice)}</span>
+        <span className="alert-price-val">{formatPrice(lowPrice)}</span>
       </div>
 
       <div className="alert-footer">

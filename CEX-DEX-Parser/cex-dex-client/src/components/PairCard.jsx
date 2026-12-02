@@ -1,4 +1,5 @@
 import './PairCard.css';
+import { formatPrice } from './AlertItem.jsx';
 
 const EXCHANGE_COLORS = {
   Binance:     '#F0B90B',
@@ -18,12 +19,6 @@ function getSpreadClass(pct) {
   if (pct < 1.0) return 'mid';
   if (pct < 2.0) return 'high';
   return 'extreme';
-}
-
-function formatPrice(n) {
-  if (n >= 1000) return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (n >= 1)    return n.toFixed(4);
-  return n.toFixed(6);
 }
 
 function formatVolume(n) {
@@ -112,7 +107,7 @@ export default function PairCard({ pair }) {
                     {ep.exchange}
                   </span>
                 </td>
-                <td className="price-cell">${formatPrice(ep.price)}</td>
+                <td className="price-cell">{formatPrice(ep.price)}</td>
                 <td className="vol-cell">{formatVolume(ep.volume24h)}</td>
                 <td className="ts-cell">{formatTs(ep.timestamp)}</td>
               </tr>
