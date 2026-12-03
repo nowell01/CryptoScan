@@ -7,6 +7,8 @@ node_modules/
 build/
 *.log
 .env
+PublishProfiles/
+ServiceDependencies
 
 # Local data / JSON backups (never commit)
 /CEX-DEX-Parser/Data/alerts-log.json

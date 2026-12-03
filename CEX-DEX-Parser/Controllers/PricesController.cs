@@ -2,6 +2,7 @@ using CEX_DEX_Parser.DTOs;
 using CEX_DEX_Parser.Models;
 using CEX_DEX_Parser.Services;
 using Microsoft.AspNetCore.Mvc;
+using CEX_DEX_Parser.Mappers;
 
 namespace CEX_DEX_Parser.Controllers
 {
@@ -27,7 +28,7 @@ namespace CEX_DEX_Parser.Controllers
                 return StatusCode(503, new { message = "Prices are warming up, try again in a few seconds." });
 
             Response.Headers["X-Prices-Updated"] = _cache.UpdatedAt.ToString("O");
-            return all.Select(ToDto).ToList();
+            return all.Select(PriceComparisonMapper.ToDto).ToList();
         }
 
         // GET: api/prices/{symbol}  — cache first; live fetch only for untracked symbols
@@ -40,23 +41,7 @@ namespace CEX_DEX_Parser.Controllers
             if (comparison == null)
                 return NotFound(new { message = $"Error: Could not fetch prices for {decoded}." });
 
-            return ToDto(comparison);
+            return PriceComparisonMapper.ToDto(comparison);
         }
-        private static PriceComparisonDTO ToDto(PriceComparison c) => new()
-        {
-            Symbol = c.Symbol,
-            Spread = c.Spread,
-            SpreadPercent = c.SpreadPercent,
-            HighestExchange = c.HighestExchange,
-            LowestExchange = c.LowestExchange,
-            Prices = c.Prices.Select(p => new ExchangePriceDTO
-            {
-                Exchange = p.Exchange,
-                Symbol = p.Symbol,
-                Price = p.Price,
-                Volume24h = p.Volume24h,
-                Timestamp = p.Timestamp
-            }).ToList()
-        };
     }
 }
