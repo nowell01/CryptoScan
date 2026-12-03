@@ -13,6 +13,8 @@ namespace CEX_DEX_Parser.Services
 
             foreach (var comparison in comparisons)
             {
+                if (comparison.Prices.Count < 2) continue;
+
                 if (comparison.SpreadPercent >= SpreadThresholdPercent)
                 {
                     triggered.Add(new AlertLog
