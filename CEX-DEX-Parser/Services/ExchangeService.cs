@@ -38,38 +38,36 @@ namespace CEX_DEX_Parser.Services
         {
             var tasks = new[]
             {
-                _binance.GetPriceAsync(symbol),
-                _coinbase.GetPriceAsync(symbol),
-                _kuCoin.GetPriceAsync(symbol),
-                _bybit.GetPriceAsync(symbol),
-                _okx.GetPriceAsync(symbol),
-                _pancakeSwap.GetPriceAsync(symbol),
-                _hyperliquid.GetPriceAsync(symbol)
+                SafeGet("Binance",     () => _binance.GetPriceAsync(symbol)),
+                SafeGet("Coinbase",    () => _coinbase.GetPriceAsync(symbol)),
+                SafeGet("KuCoin",      () => _kuCoin.GetPriceAsync(symbol)),
+                SafeGet("Bybit",       () => _bybit.GetPriceAsync(symbol)),
+                SafeGet("OKX",         () => _okx.GetPriceAsync(symbol)),
+                SafeGet("PancakeSwap", () => _pancakeSwap.GetPriceAsync(symbol)),
+                SafeGet("Hyperliquid", () => _hyperliquid.GetPriceAsync(symbol))
             };
 
             var results = await Task.WhenAll(tasks);
-            var prices = results.Where(p => p != null).Cast<ExchangePrice>().ToList();
+            var comparison = PriceComparisonCalculator.Build(symbol, results);
 
-            if (prices.Count < 2)
+            if (comparison is null)
+                _logger.LogWarning("Not enough valid exchange data for {Symbol}", symbol);
+
+            return comparison;
+        }
+
+        // One failing exchange must never take down the whole symbol
+        private async Task<ExchangePrice?> SafeGet(string exchange, Func<Task<ExchangePrice?>> fetch)
+        {
+            try
             {
-                _logger.LogWarning("Not enough exchange data for {Symbol} (got {Count})", symbol, prices.Count);
+                return await fetch();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "{Exchange} threw unexpectedly", exchange);
                 return null;
             }
-
-            var highest = prices.MaxBy(p => p.Price)!;
-            var lowest = prices.MinBy(p => p.Price)!;
-            var spread = highest.Price - lowest.Price;
-            var spreadPercent = lowest.Price > 0 ? (spread / lowest.Price) * 100 : 0;
-
-            return new PriceComparison
-            {
-                Symbol = symbol,
-                Prices = prices,
-                Spread = spread,
-                SpreadPercent = Math.Round(spreadPercent, 4),
-                HighestExchange = highest.Exchange,
-                LowestExchange = lowest.Exchange
-            };
         }
 
         public async Task<List<PriceComparison>> GetAllComparisonsAsync(IEnumerable<string> symbols)
