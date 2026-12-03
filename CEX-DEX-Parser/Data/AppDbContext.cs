@@ -35,6 +35,7 @@ namespace CEX_DEX_Parser.Data
                 e.Property(x => x.HighestExchange).HasMaxLength(32).IsRequired();
                 e.Property(x => x.LowestExchange).HasMaxLength(32).IsRequired();
                 e.HasIndex(x => new { x.Symbol, x.CapturedAt });
+                e.HasIndex(x => x.CapturedAt);  // for time-range queries and the retention delete
 
                 e.HasMany(x => x.Prices)
                  .WithOne(p => p.Snapshot)
