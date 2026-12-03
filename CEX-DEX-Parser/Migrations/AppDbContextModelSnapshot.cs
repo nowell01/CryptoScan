@@ -17,7 +17,7 @@ namespace CEX_DEX_Parser.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.11")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -112,6 +112,9 @@ namespace CEX_DEX_Parser.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_price_snapshots");
+
+                    b.HasIndex("CapturedAt")
+                        .HasDatabaseName("ix_price_snapshots_captured_at");
 
                     b.HasIndex("Symbol", "CapturedAt")
                         .HasDatabaseName("ix_price_snapshots_symbol_captured_at");
