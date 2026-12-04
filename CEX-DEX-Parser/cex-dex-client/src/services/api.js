@@ -1,4 +1,4 @@
-export const BASE = 'https://cryptoscan-api.mangoriver-76c0c1d7.canadacentral.azurecontainerapps.io';
+export const BASE = 'https://cryptoscan-api-std.agreeablewave-8d4be9fa.canadacentral.azurecontainerapps.io';
 //export const BASE = 'https://localhost:5258';
 
 export async function fetchPrices() {
