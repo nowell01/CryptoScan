@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: cryptoscan
+      POSTGRES_USER: cryptoscan_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5433:5432"          # 5433 on the host, so it doesn't clash with your local Postgres on 5432
+    volumes:
+      - pgdata:/var/lib/postgresql   # Postgres 18 images store data under this path (not .../data)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cryptoscan_app -d cryptoscan"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: CEX-DEX-Parser/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy   # wait until Postgres accepts connections (migrations run on startup)
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development   # enables Swagger at /swagger
+      ConnectionStrings__Db: "Host=postgres;Port=5432;Database=cryptoscan;Username=cryptoscan_app;Password=${POSTGRES_PASSWORD}"
+      Telegram__BotToken: ${Telegram__BotToken:-}
+      Llm__ApiKey: ${Llm__ApiKey:-}
+      # Telegram__WebhookUrl is deliberately not set: local runs must never take over the production webhook
+
+volumes:
+  pgdata:
