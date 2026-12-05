@@ -241,6 +241,17 @@ cex-dex-client/                       # CryptoScan dashboard (React + Vite)
 
 CryptoScan is developed on both macOS (Rider) and Windows (Visual Studio); the steps below work on either.
 
+### QuickStart
+```bash
+docker compose up --build
+npm run dev # from CEX-DEX-Parser/cex-dex-client
+```
+
+**To shutdown**
+```bash
+docker compose down -v
+```
+
 ### 1. Database
 
 ```sql

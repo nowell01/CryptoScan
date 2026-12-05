@@ -1,5 +1,4 @@
-export const BASE = 'https://api.cryptoscan.tech';
-//export const BASE = 'https://localhost:5258';
+export const BASE = import.meta.env.VITE_API_BASE_URL ?? 'https://api.cryptoscan.tech';
 
 export async function fetchPrices() {
     const res = await fetch(`${BASE}/api/prices`, { credentials: 'include' });
