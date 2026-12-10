@@ -5,11 +5,12 @@ using CEX_DEX_Parser.Services.ExchangeClients;
 using CEX_DEX_Parser.Services.Insights;
 using CEX_DEX_Parser.Services.LLM;
 using CEX_DEX_Parser.Services.Storage;
+using CEX_DEX_Parser.Services.Watchlist;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -142,6 +143,7 @@ builder.Services.AddScoped<HyperliquidClient>();
 builder.Services.AddScoped<ExchangeService>();
 builder.Services.AddScoped<AlertService>();
 builder.Services.AddScoped<AlertInsightsService>();
+builder.Services.AddScoped<IWatchlistStore, DbWatchlistStore>();
 
 builder.Services.AddHostedService<RetentionService>();
 builder.Services.AddHostedService<PriceMonitorService>();
@@ -163,6 +165,11 @@ using (var scope = app.Services.CreateScope())
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
     await using var db = await factory.CreateDbContextAsync();
     await db.Database.MigrateAsync();
+    if (app.Environment.IsDevelopment())
+    {
+        var store = scope.ServiceProvider.GetRequiredService<IWatchlistStore>();
+        await WatchlistDevSeeder.SeedAsync(db, store);
+    }
 }
 
 app.UseCors("AllowReact");
