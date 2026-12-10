@@ -1,4 +1,5 @@
 using CEX_DEX_Parser.Data.Entities;
+using CEX_DEX_Parser.Data.Entities.Watchlist;
 using CEX_DEX_Parser.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,10 @@ namespace CEX_DEX_Parser.Data
         public DbSet<PriceSnapshot> PriceSnapshots => Set<PriceSnapshot>();
         public DbSet<ExchangePriceRow> ExchangePrices => Set<ExchangePriceRow>();
         public DbSet<TelegramSubscriber> TelegramSubscribers => Set<TelegramSubscriber>();
+        public DbSet<Venue> Venues => Set<Venue>();
+        public DbSet<Token> Tokens => Set<Token>();
+        public DbSet<Pair> Pairs => Set<Pair>();
+        public DbSet<KpiTarget> KpiTargets => Set<KpiTarget>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {
@@ -58,6 +63,10 @@ namespace CEX_DEX_Parser.Data
                 e.HasKey(x => x.ChatId);
                 e.Property(x => x.ChatId).HasMaxLength(32);
             });
+
+            // watchlist: venues, tokens, pairs, kpi_targets
+            // Picks up every IEntityTypeConfiguration<T> in this project (Data/Configurations/*)
+            b.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         }
     }
 }
