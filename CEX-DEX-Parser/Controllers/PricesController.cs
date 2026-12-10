@@ -12,11 +12,13 @@ namespace CEX_DEX_Parser.Controllers
     {
         private readonly PriceCache _cache;
         private readonly ExchangeService _exchangeService;
+        private readonly SymbolAllowlist _allowlist;
 
-        public PricesController(PriceCache cache, ExchangeService exchangeService)
+        public PricesController(PriceCache cache, ExchangeService exchangeService, SymbolAllowlist allowlist)
         {
             _cache = cache;
             _exchangeService = exchangeService;
+            _allowlist = allowlist;
         }
 
         // GET: api/prices — served from memory, refreshed every 30 s by PriceMonitorService
@@ -33,13 +35,23 @@ namespace CEX_DEX_Parser.Controllers
 
         // GET: api/prices/{symbol}  — cache first; live fetch only for untracked symbols
         [HttpGet("{symbol}")]
-        public async Task<ActionResult<PriceComparisonDTO>> GetBySymbol(string symbol)
+        public ActionResult<PriceComparisonDTO> GetBySymbol(string symbol)
         {
+            // Route values keep %2F encoded ("BTC%2FUSDT"), so decode exactly once…
             var decoded = Uri.UnescapeDataString(symbol);
 
-            var comparison = _cache.Get(decoded) ?? await _exchangeService.GetComparisonAsync(decoded);
-            if (comparison == null)
-                return NotFound(new { message = $"Error: Could not fetch prices for {decoded}." });
+            // …then accept only an exact tracked symbol. Unknown or malicious input stops here.
+            if (!_allowlist.TryResolve(decoded, out var canonical))
+                return NotFound(new { message = "Unknown symbol." });
+
+            // Only PriceMonitorService talks to exchanges. A miss means the first 30 s cycle hasn't finished.
+            var comparison = _cache.Get(canonical);
+            if (comparison is null)
+            {
+                Response.Headers.RetryAfter = "30";
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new { message = "Prices are warming up. Try again shortly." });
+            }
 
             return PriceComparisonMapper.ToDto(comparison);
         }

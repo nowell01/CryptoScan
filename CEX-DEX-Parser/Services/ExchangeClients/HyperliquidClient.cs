@@ -31,7 +31,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
 
         public async Task<ExchangePrice?> GetPriceAsync(string symbol)
         {
-            var baseAsset = symbol.Split('/')[0].ToUpper();
+            var baseAsset = symbol.Split('/')[0].ToUpperInvariant();
 
             var markets = await GetMarketsAsync();
             if (markets is null) return null;

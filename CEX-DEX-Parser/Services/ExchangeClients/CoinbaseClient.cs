@@ -17,7 +17,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
 
         public async Task<ExchangePrice?> GetPriceAsync(string symbol)
         {
-            var baseAsset = symbol.Split('/')[0].ToUpper();
+            var baseAsset = Uri.EscapeDataString(symbol.Split('/')[0].ToUpperInvariant());
             // Try the USDT market first, fall back to USD (many Coinbase pairs are USD-only)
             foreach (var product in new[] { $"{baseAsset}-USDT", $"{baseAsset}-USD" })
             {

@@ -21,7 +21,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
             var kuCoinSymbol = symbol.Replace("/", "-");
             try
             {
-                var response = await _http.GetAsync($"/api/v1/market/stats?symbol={kuCoinSymbol}");
+                var response = await _http.GetAsync($"/api/v1/market/stats?symbol={Uri.EscapeDataString(kuCoinSymbol)}");
                 response.EnsureSuccessStatusCode();
 
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

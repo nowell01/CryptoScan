@@ -20,7 +20,7 @@ namespace CEX_DEX_Parser.Services
             var binanceSymbol = symbol.Replace("/", "");
             try
             {
-                var response = await _http.GetAsync($"/api/v3/ticker/24hr?symbol={binanceSymbol}");
+                var response = await _http.GetAsync($"/api/v3/ticker/24hr?symbol={Uri.EscapeDataString(binanceSymbol)}");
                 response.EnsureSuccessStatusCode();
 
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

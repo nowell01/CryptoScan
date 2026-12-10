@@ -21,7 +21,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
             try
             {
                 var response = await _http.GetAsync(
-                    $"/api/v5/market/ticker?instId={instId}");
+                    $"/api/v5/market/ticker?instId={Uri.EscapeDataString(instId)}");
                 response.EnsureSuccessStatusCode();
 
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

@@ -132,6 +132,8 @@ builder.Services.AddSingleton<IPriceHistoryStore, DbPriceHistoryStore>();
 builder.Services.AddSingleton<ITelegramNotifier, TelegramNotifier>();
 builder.Services.AddSingleton<ArbitrageDetector>();
 builder.Services.AddSingleton<PriceCache>();
+// Allowed symbols list
+builder.Services.AddSingleton(new SymbolAllowlist(TrackedPairs.Default));
 
 builder.Services.AddScoped<BinanceClient>();
 builder.Services.AddScoped<CoinbaseClient>();
