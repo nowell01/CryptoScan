@@ -7,6 +7,7 @@ node_modules/
 build/
 *.log
 .env
+.idea/
 PublishProfiles/
 ServiceDependencies
 
@@ -21,3 +22,6 @@ ServiceDependencies
 *.env
 .env.docker
 appsettings.*.local.json
+
+# macOS Finder metadata
+.DS_Store

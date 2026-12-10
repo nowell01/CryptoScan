@@ -21,7 +21,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
             try
             {
                 var response = await _http.GetAsync(
-                    $"/v5/market/tickers?category=spot&symbol={bybitSymbol}");
+                    $"/v5/market/tickers?category=spot&symbol={Uri.EscapeDataString(bybitSymbol)}");
                 response.EnsureSuccessStatusCode();
 
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

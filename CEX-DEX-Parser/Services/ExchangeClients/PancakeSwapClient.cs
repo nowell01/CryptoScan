@@ -52,7 +52,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
 
         public async Task<ExchangePrice?> GetPriceAsync(string symbol)
         {
-            var asset = symbol.Split('/')[0].ToUpper();
+            var asset = symbol.Split('/')[0].ToUpperInvariant();
             if (!Tokens.TryGetValue(asset, out var token))
             {
                 _logger.LogWarning("PancakeSwap: no BSC token mapped for {Asset}", asset);
