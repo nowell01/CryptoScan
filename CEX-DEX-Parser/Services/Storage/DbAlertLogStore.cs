@@ -29,16 +29,20 @@ namespace CEX_DEX_Parser.Services.Storage
                 .Take(take)
                 .ToListAsync();
         }
-        public async Task<List<AlertLog>> GetSinceAsync(DateTime fromUtc)
+        public async Task<List<AlertLog>> GetSinceAsync(DateTime fromUtc, int maxRows = 5_000, CancellationToken ct = default)
         {
             fromUtc = PriceMapper.Utc(fromUtc);
 
-            await using var db = await _factory.CreateDbContextAsync();
-            return await db.AlertLogs
+            await using var db = await _factory.CreateDbContextAsync(ct);
+            var newestFirst = await db.AlertLogs
                 .AsNoTracking()
                 .Where(a => a.TriggeredAt >= fromUtc)
-                .OrderBy(a => a.TriggeredAt)
-                .ToListAsync();
+                .OrderByDescending(a => a.TriggeredAt)
+                .Take(maxRows)
+                .ToListAsync(ct);
+
+            newestFirst.Reverse();   // callers (AlertDigestBuilder) expect oldest → newest
+            return newestFirst;
         }
     }
 }

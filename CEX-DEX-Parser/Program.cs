@@ -7,10 +7,12 @@ using CEX_DEX_Parser.Services.LLM;
 using CEX_DEX_Parser.Services.Storage;
 using CEX_DEX_Parser.Services.Watchlist;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;                  // PR2
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
+using System.Threading.RateLimiting;                       // PR2
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,6 +28,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 // CORS — allow React dev server, Vercel preview deployments, and production domain
+// (unchanged in PR2 — tightened in PR3 after the frontend stops sending credentials)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowReact", policy =>
@@ -44,6 +47,15 @@ builder.Services.AddCors(options =>
               .WithExposedHeaders("X-Prices-Updated")
               .SetPreflightMaxAge(TimeSpan.FromHours(1));
     });
+});
+
+// PR2 — trust the client IP that Azure Container Apps ingress appends to X-Forwarded-For
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1;          // only the rightmost entry (added by ACA) is used; spoofed entries further left are ignored
+    o.KnownIPNetworks.Clear();     // ACA's proxy isn't loopback, so the default trust list would ignore it
+    o.KnownProxies.Clear();
 });
 
 // SignalR
@@ -111,16 +123,22 @@ builder.Services.AddHttpClient<ILlmClient, OpenAiCompatibleClient>((sp, http) =>
     r.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(120);
 });
 
+// PR2 — per-IP rate limits (replaces the single global "llm" bucket)
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.AddFixedWindowLimiter("llm", w =>
+    o.OnRejected = (ctx, _) =>
     {
-        w.PermitLimit = 2;
-        w.Window = TimeSpan.FromMinutes(1);
-        w.QueueLimit = 0;
-    });
+        if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            ctx.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+        return ValueTask.CompletedTask;
+    };
+
+    o.AddPolicy("api", http => PerIp(http, permits: 60));
+    o.AddPolicy("llm", http => PerIp(http, permits: 3));
+    o.AddPolicy("webhook", http => PerIp(http, permits: 120));
 });
+
 // Postgres health check
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: new[] { "ready" });
@@ -149,11 +167,13 @@ builder.Services.AddScoped<IWatchlistStore, DbWatchlistStore>();
 
 builder.Services.AddHostedService<RetentionService>();
 builder.Services.AddHostedService<PriceMonitorService>();
-builder.Services.AddMemoryCache();
+builder.Services.AddMemoryCache(o => o.SizeLimit = 1024);   // PR2 — every cache Set must now pass Size
 // Small Hosted service to register the Telegram webhook on startup, so that we don't have to do it manually
 builder.Services.AddHostedService<TelegramWebhookRegistrar>();
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();   // PR2 — must run first: everything below reads RemoteIpAddress
 
 if (app.Environment.IsDevelopment())
 {
@@ -175,12 +195,23 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseCors("AllowReact");
+app.UseRateLimiter();        // PR2 — after forwarded headers, so partitions use the real client IP
 app.UseAuthorization();
-app.UseRateLimiter();
 app.MapControllers();
 
-app.MapHub<AlertHub>("/hubs/alerts");
+app.MapHub<AlertHub>("/hubs/alerts").RequireRateLimiting("api");   // PR2 — throttles reconnect loops
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.Run();
+
+// PR2 — one fixed-window counter per client IP
+static RateLimitPartition<string> PerIp(HttpContext http, int permits) =>
+    RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permits,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });

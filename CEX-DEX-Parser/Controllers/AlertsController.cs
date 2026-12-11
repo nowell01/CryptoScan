@@ -1,11 +1,13 @@
 using CEX_DEX_Parser.DTOs;
 using CEX_DEX_Parser.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CEX_DEX_Parser.Controllers
 {
     [ApiController]
     [Route("api/alerts")]
+    [EnableRateLimiting("api")]
     public class AlertsController : ControllerBase
     {
         private const int MaxTake = 1000;
