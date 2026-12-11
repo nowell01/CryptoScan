@@ -1,5 +1,6 @@
 using CEX_DEX_Parser.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
@@ -8,6 +9,7 @@ namespace CEX_DEX_Parser.Controllers
 {
     [ApiController]
     [Route("api/telegram")]
+    [EnableRateLimiting("webhook")]
     public class TelegramWebhookController : ControllerBase
     {
         private const string SecretHeader = "X-Telegram-Bot-Api-Secret-Token";

@@ -10,11 +10,14 @@ namespace CEX_DEX_Parser.Controllers
     public class InsightsController(AlertInsightsService insights, ILogger<InsightsController> logger)
         : ControllerBase
     {
+        private static readonly int[] AllowedHours = [1, 6, 24, 168, 336];
+
         [HttpGet("summary")]
         [EnableRateLimiting("llm")]
         public async Task<IActionResult> Summary([FromQuery] int hours = 24, CancellationToken ct = default)
         {
-            hours = Math.Clamp(hours, 1, 336);
+            if (!AlertInsightsService.AllowedHours.Contains(hours))
+                return BadRequest(new { error = $"hours must be one of: {string.Join(", ", AlertInsightsService.AllowedHours)}" });
 
             try
             {

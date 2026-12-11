@@ -1,13 +1,15 @@
 using CEX_DEX_Parser.DTOs;
+using CEX_DEX_Parser.Mappers;
 using CEX_DEX_Parser.Models;
 using CEX_DEX_Parser.Services;
 using Microsoft.AspNetCore.Mvc;
-using CEX_DEX_Parser.Mappers;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CEX_DEX_Parser.Controllers
 {
     [ApiController]
     [Route("api/prices")]
+    [EnableRateLimiting("api")]
     public class PricesController : ControllerBase
     {
         private readonly PriceCache _cache;
