@@ -7,12 +7,12 @@ using CEX_DEX_Parser.Services.LLM;
 using CEX_DEX_Parser.Services.Storage;
 using CEX_DEX_Parser.Services.Watchlist;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.HttpOverrides;                  // PR2
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
-using System.Threading.RateLimiting;                       // PR2
+using System.Threading.RateLimiting;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,23 +27,20 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// CORS — allow React dev server, Vercel preview deployments, and production domain
-// (unchanged in PR2 — tightened in PR3 after the frontend stops sending credentials)
+// CORS — origins from configuration; localhost only in Development
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+if (builder.Environment.IsDevelopment())
+    corsOrigins = [.. corsOrigins, "http://localhost:3000", "http://localhost:3001"];
+
+if (corsOrigins.Length == 0)
+    throw new InvalidOperationException("Cors:AllowedOrigins is empty; the frontend would be blocked.");
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowReact", policy =>
     {
-        policy.WithOrigins(
-                "http://localhost:3000",
-                "http://localhost:3001",
-                "https://cex-dex-client.vercel.app",
-                "https://cex-dex-client-git-main-nowell01s-projects.vercel.app",
-                "https://www.cryptoscan.tech",
-                "https://cryptoscan.tech"
-              )
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials()
+        policy.WithOrigins(corsOrigins)
+              .WithMethods("GET")
               .WithExposedHeaders("X-Prices-Updated")
               .SetPreflightMaxAge(TimeSpan.FromHours(1));
     });
