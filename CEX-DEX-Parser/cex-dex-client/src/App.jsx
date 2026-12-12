@@ -16,6 +16,7 @@ export default function App() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const connRef = useRef(null);
+  const MAX_ALERTS = 200;
 
   const loadPrices = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -24,8 +25,10 @@ export default function App() {
       const data = await fetchPrices();
       setPairs(data);
       setLastUpdated(new Date());
-    } catch {
-      setError('Unable to reach the API. Make sure the .NET server is running on port 5258.');
+      } catch {
+          setError(import.meta.env.DEV
+              ? 'Unable to reach the API. Make sure the .NET server is running on port 5258.'
+              : 'Live prices are temporarily unavailable. Retrying automatically…');
     } finally {
       setLoading(false);
       if (manual) setRefreshing(false);
@@ -33,13 +36,13 @@ export default function App() {
   }, []);
 
   const loadAlerts = useCallback(async () => {
-    try {
-      const data = await fetchAlertHistory();
-      setAlerts(data);
-    } catch {
-      /* empty history is fine */
-    }
-  }, []);
+      try {
+        const data = await fetchAlertHistory();
+        setAlerts(data.slice(0, MAX_ALERTS));
+      } catch {
+        /* empty history is fine */
+      }
+    }, []);
 
   useEffect(() => {
     loadPrices();
@@ -57,7 +60,7 @@ export default function App() {
       .catch(() => setConnected(false));
 
     conn.on('AlertTriggered', (alert) => {
-      setAlerts(prev => [alert, ...prev]);
+      setAlerts(prev => [alert, ...prev].slice(0, MAX_ALERTS));
     });
 
     conn.onclose(() => setConnected(false));

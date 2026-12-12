@@ -6,6 +6,7 @@ export function createHubConnection() {
         .withUrl(`${BASE}/hubs/alerts`, {
             skipNegotiation: true,
             transport: HttpTransportType.WebSockets,
+            withCredentials: false,
         })
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
         .configureLogging(LogLevel.Warning)
