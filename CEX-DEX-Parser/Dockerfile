@@ -7,7 +7,7 @@ WORKDIR /app
 EXPOSE 8080
 
 # Build + publish
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:90e7fd8e883c907d946b623372587fbca8c4f89e10823881f38409610c907fde AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["CEX-DEX-Parser/CEX-DEX-Parser.csproj", "CEX-DEX-Parser/"]
