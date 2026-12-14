@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      dotnet:
+        patterns: ["Microsoft.*", "Npgsql*", "System.*"]
+
+  - package-ecosystem: docker
+    directory: /CEX-DEX-Parser
+    schedule: { interval: weekly }
+
+  - package-ecosystem: npm
+    directory: /CEX-DEX-Parser/cex-dex-client
+    schedule: { interval: weekly }
