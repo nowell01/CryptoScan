@@ -75,4 +75,10 @@ public sealed class OrderBook
 
         return total;
     }
+    public void ApplyDelta(DepthDelta delta)
+    {
+        foreach (var l in delta.Bids) ApplyLevel(Side.Bid, l.Price, l.Quantity);
+        foreach (var l in delta.Asks) ApplyLevel(Side.Ask, l.Price, l.Quantity);
+        LastUpdateId = delta.LastId;
+    }
 }
