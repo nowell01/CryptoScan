@@ -22,6 +22,7 @@ ServiceDependencies
 *.env
 .env.docker
 appsettings.*.local.json
+credential.json
 
 # macOS Finder metadata
 .DS_Store
