@@ -6,6 +6,8 @@ using CEX_DEX_Parser.Services.Insights;
 using CEX_DEX_Parser.Services.LLM;
 using CEX_DEX_Parser.Services.Storage;
 using CEX_DEX_Parser.Services.Watchlist;
+using CEX_DEX_Parser.Watchdog.Collectors;
+using CEX_DEX_Parser.Watchdog.Feeds;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
@@ -101,6 +103,22 @@ builder.Services.AddHttpClient("Hyperliquid", c =>
     c.Timeout = TimeSpan.FromSeconds(10);
 });
 
+// Collectors and feeds for the watchdog service
+builder.Services.AddHttpClient("gate", c =>
+{
+    c.BaseAddress = new Uri("https://api.gateio.ws/");
+    c.Timeout = TimeSpan.FromSeconds(10);
+});
+
+builder.Services.AddHttpClient("mexc", c =>
+{
+    c.BaseAddress = new Uri("https://api.mexc.com/");
+    c.Timeout = TimeSpan.FromSeconds(10);
+});
+
+if (builder.Configuration.GetValue<bool>("Watchdog:CollectorEnabled"))
+    builder.Services.AddHostedService<OrderBookCollectorService>();
+
 //LLM API calls configuration
 builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection(LlmOptions.Section));
 
@@ -149,6 +167,10 @@ builder.Services.AddSingleton<ArbitrageDetector>();
 builder.Services.AddSingleton<PriceCache>();
 // Allowed symbols list
 builder.Services.AddSingleton(new SymbolAllowlist(TrackedPairs.Default));
+//Collectors and feeds for the watchdog service
+builder.Services.AddSingleton<IDepthFeed, GateDepthFeed>();
+builder.Services.AddSingleton<IDepthFeed, MexcDepthFeed>();
+builder.Services.AddSingleton<BookRegistry>();
 
 builder.Services.AddScoped<BinanceClient>();
 builder.Services.AddScoped<CoinbaseClient>();
@@ -177,6 +199,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
     app.UseHttpsRedirection();
+    app.MapGet("/api/watchdog/dev/books", (BookRegistry r) => r.All());
 }
 
 using (var scope = app.Services.CreateScope())
