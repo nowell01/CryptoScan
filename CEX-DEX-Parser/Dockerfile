@@ -2,6 +2,9 @@
 
 # Runtime base (also used by Visual Studio "fast mode" debugging)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:db6fcdd710c211641d62440426fc18c60a374901a3d50a9861efb033d09dfd5c AS base
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade login passwd \
+ && rm -rf /var/lib/apt/lists/*
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
