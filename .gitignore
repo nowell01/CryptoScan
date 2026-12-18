@@ -12,11 +12,7 @@ PublishProfiles/
 ServiceDependencies
 
 # Local data / JSON backups (never commit)
-/CEX-DEX-Parser/Data/alerts-log.json
-/CEX-DEX-Parser/Data/price-history.json
-/CEX-DEX-Parser/Data/telegram-subscribers.json
-/CEX-DEX-Parser/data-backup/
-/CEX-DEX-Parser/data-azure/
+CEX-DEX-Parser.csproj.Backup.tmp
 
 # Local env / secrets
 *.env
