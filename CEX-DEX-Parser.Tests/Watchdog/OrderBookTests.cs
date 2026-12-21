@@ -113,4 +113,26 @@ public class OrderBookTests
         var book = new OrderBook();
         Assert.Throws<ArgumentOutOfRangeException>(() => book.ApplyLevel(Side.Bid, 1m, -1m));
     }
+
+    [Fact]
+    public void EffectiveSpread_SingleLevel_EqualsTopSpread()
+    {
+        var book = Book([L(0.99m, 10_000m)], [L(1.01m, 10_000m)]);
+        Assert.Equal(200m, book.EffectiveSpreadBps(500m));
+    }
+
+    [Fact]
+    public void EffectiveSpread_WalksTheBook()
+    {
+        // Buy $204: 100 @ 1.01 ($101) + 100 @ 1.03 ($103) → avg 1.02. Sell $204 @ 0.99. Mid 1.00.
+        var book = Book([L(0.99m, 10_000m)], [L(1.01m, 100m), L(1.03m, 1_000m)]);
+        Assert.Equal(300m, book.EffectiveSpreadBps(204m));
+    }
+
+    [Fact]
+    public void EffectiveSpread_TooThin_IsNull()
+    {
+        var book = Book([L(0.99m, 10m)], [L(1.01m, 10m)]);
+        Assert.Null(book.EffectiveSpreadBps(1_000m));
+    }
 }

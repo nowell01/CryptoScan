@@ -24,6 +24,7 @@ public sealed class BookCollector(IDepthFeed feed, WatchedPair pair, BookRegistr
             {
                 logger.LogWarning(ex, "{Venue} {Symbol}: connection lost, retrying in {Delay}s",
                     pair.VenueCode, pair.VenueSymbol, backoff.TotalSeconds);
+                registry.RecordResync(pair.PairId);
             }
 
             registry.MarkStale(pair.PairId);
@@ -72,6 +73,7 @@ public sealed class BookCollector(IDepthFeed feed, WatchedPair pair, BookRegistr
                 }
 
                 var delta = await channel.Reader.ReadAsync(ct); // throws when the socket dies
+                registry.RecordMessage(pair.PairId);
                 switch (sync.OnDelta(delta))
                 {
                     case SyncResult.Applied:
@@ -82,6 +84,7 @@ public sealed class BookCollector(IDepthFeed feed, WatchedPair pair, BookRegistr
                         logger.LogInformation("{Venue} {Symbol}: gap at {First}, resyncing",
                             pair.VenueCode, pair.VenueSymbol, delta.FirstId);
                         registry.MarkStale(pair.PairId);
+                        registry.RecordResync(pair.PairId);
                         break;
                 }
             }

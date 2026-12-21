@@ -17,7 +17,7 @@ namespace CEX_DEX_Parser.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -372,6 +372,119 @@ namespace CEX_DEX_Parser.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.Watchlist.WatchdogMinute", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal?>("AskDepth1PctMedian")
+                        .HasColumnType("numeric")
+                        .HasColumnName("ask_depth1pct_median");
+
+                    b.Property<decimal?>("AskDepth2PctMedian")
+                        .HasColumnType("numeric")
+                        .HasColumnName("ask_depth2pct_median");
+
+                    b.Property<decimal?>("AskDepth5PctMedian")
+                        .HasColumnType("numeric")
+                        .HasColumnName("ask_depth5pct_median");
+
+                    b.Property<decimal?>("BidDepth1PctMedian")
+                        .HasColumnType("numeric")
+                        .HasColumnName("bid_depth1pct_median");
+
+                    b.Property<decimal?>("BidDepth2PctMedian")
+                        .HasColumnType("numeric")
+                        .HasColumnName("bid_depth2pct_median");
+
+                    b.Property<decimal?>("BidDepth5PctMedian")
+                        .HasColumnType("numeric")
+                        .HasColumnName("bid_depth5pct_median");
+
+                    b.Property<decimal?>("EffSpreadBpsMedian")
+                        .HasColumnType("numeric")
+                        .HasColumnName("eff_spread_bps_median");
+
+                    b.Property<decimal?>("EffSpreadBpsP95")
+                        .HasColumnType("numeric")
+                        .HasColumnName("eff_spread_bps_p95");
+
+                    b.Property<int>("KpiTargetId")
+                        .HasColumnType("integer")
+                        .HasColumnName("kpi_target_id");
+
+                    b.Property<decimal?>("MidLast")
+                        .HasColumnType("numeric")
+                        .HasColumnName("mid_last");
+
+                    b.Property<DateTime>("MinuteUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("minute_utc");
+
+                    b.Property<int>("PairId")
+                        .HasColumnType("integer")
+                        .HasColumnName("pair_id");
+
+                    b.Property<int>("Resyncs")
+                        .HasColumnType("integer")
+                        .HasColumnName("resyncs");
+
+                    b.Property<int>("SamplesAskDepthOk")
+                        .HasColumnType("integer")
+                        .HasColumnName("samples_ask_depth_ok");
+
+                    b.Property<int>("SamplesBidDepthOk")
+                        .HasColumnType("integer")
+                        .HasColumnName("samples_bid_depth_ok");
+
+                    b.Property<int>("SamplesSpreadOk")
+                        .HasColumnType("integer")
+                        .HasColumnName("samples_spread_ok");
+
+                    b.Property<int>("SamplesTotal")
+                        .HasColumnType("integer")
+                        .HasColumnName("samples_total");
+
+                    b.Property<int>("SamplesValid")
+                        .HasColumnType("integer")
+                        .HasColumnName("samples_valid");
+
+                    b.Property<int>("SamplesWithinTarget")
+                        .HasColumnType("integer")
+                        .HasColumnName("samples_within_target");
+
+                    b.Property<decimal?>("SpreadBpsMedian")
+                        .HasColumnType("numeric")
+                        .HasColumnName("spread_bps_median");
+
+                    b.Property<decimal?>("SpreadBpsP95")
+                        .HasColumnType("numeric")
+                        .HasColumnName("spread_bps_p95");
+
+                    b.HasKey("Id")
+                        .HasName("pk_watchdog_minutes");
+
+                    b.HasIndex("KpiTargetId")
+                        .HasDatabaseName("ix_watchdog_minutes_kpi_target_id");
+
+                    b.HasIndex("PairId", "MinuteUtc")
+                        .IsUnique()
+                        .HasDatabaseName("ix_watchdog_minutes_pair_id_minute_utc");
+
+                    b.ToTable("watchdog_minutes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_watchdog_minutes_kpi_breakdown", "samples_spread_ok <= samples_valid AND samples_bid_depth_ok <= samples_valid AND samples_ask_depth_ok <= samples_valid AND samples_within_target <= LEAST(samples_spread_ok, samples_bid_depth_ok, samples_ask_depth_ok)");
+
+                            t.HasCheckConstraint("ck_watchdog_minutes_resyncs", "resyncs >= 0");
+
+                            t.HasCheckConstraint("ck_watchdog_minutes_samples", "samples_valid >= 0 AND samples_valid <= samples_total AND samples_within_target <= samples_valid");
+                        });
+                });
+
             modelBuilder.Entity("CEX_DEX_Parser.Models.AlertLog", b =>
                 {
                     b.Property<string>("Id")
@@ -468,6 +581,27 @@ namespace CEX_DEX_Parser.Migrations
                     b.Navigation("Token");
 
                     b.Navigation("Venue");
+                });
+
+            modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.Watchlist.WatchdogMinute", b =>
+                {
+                    b.HasOne("CEX_DEX_Parser.Data.Entities.Watchlist.KpiTarget", "KpiTarget")
+                        .WithMany()
+                        .HasForeignKey("KpiTargetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_watchdog_minutes_kpi_targets_kpi_target_id");
+
+                    b.HasOne("CEX_DEX_Parser.Data.Entities.Watchlist.Pair", "Pair")
+                        .WithMany()
+                        .HasForeignKey("PairId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_watchdog_minutes_pairs_pair_id");
+
+                    b.Navigation("KpiTarget");
+
+                    b.Navigation("Pair");
                 });
 
             modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.PriceSnapshot", b =>

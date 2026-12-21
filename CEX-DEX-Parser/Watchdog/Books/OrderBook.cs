@@ -81,4 +81,37 @@ public sealed class OrderBook
         foreach (var l in delta.Asks) ApplyLevel(Side.Ask, l.Price, l.Quantity);
         LastUpdateId = delta.LastId;
     }
+
+    /// <summary>
+    /// Spread a trader pays to buy AND sell <paramref name="orderUsd"/> worth right now,
+    /// walking down the book. Null if the book is invalid or too thin to fill the order.
+    /// </summary>
+    public decimal? EffectiveSpreadBps(decimal orderUsd)
+    {
+        if (orderUsd <= 0) throw new ArgumentOutOfRangeException(nameof(orderUsd), orderUsd, "Order size must be positive.");
+        if (Mid is not { } mid) return null;
+
+        var buy = AvgFillPrice(_asks, orderUsd);
+        var sell = AvgFillPrice(_bids, orderUsd);
+        if (buy is null || sell is null) return null;
+
+        return (buy.Value - sell.Value) / mid * 10_000m;
+    }
+
+    private static decimal? AvgFillPrice(SortedDictionary<decimal, decimal> levels, decimal orderUsd)
+    {
+        decimal remainingUsd = orderUsd, qty = 0;
+        foreach (var (price, size) in levels)          // best price first on either side
+        {
+            var levelUsd = price * size;
+            if (levelUsd >= remainingUsd)
+            {
+                qty += remainingUsd / price;
+                return orderUsd / qty;                 // average price = USD spent / tokens received
+            }
+            qty += size;
+            remainingUsd -= levelUsd;
+        }
+        return null;                                   // not enough liquidity for this order
+    }
 }

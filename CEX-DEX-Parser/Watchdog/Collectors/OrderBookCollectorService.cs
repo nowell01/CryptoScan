@@ -1,4 +1,5 @@
-﻿using CEX_DEX_Parser.Services.Watchlist;
+﻿using CEX_DEX_Parser.Data.Entities.Watchlist;
+using CEX_DEX_Parser.Services.Watchlist;
 using CEX_DEX_Parser.Watchdog.Feeds;
 
 namespace CEX_DEX_Parser.Watchdog.Collectors;
@@ -22,6 +23,7 @@ public sealed class OrderBookCollectorService(
                 logger.LogWarning("No feed for venue {Venue}, skipping {Symbol}", pair.VenueCode, pair.VenueSymbol);
                 continue;
             }
+            registry.Register(pair);
             tasks.Add(new BookCollector(feed, pair, registry, logger).RunAsync(ct));
         }
 

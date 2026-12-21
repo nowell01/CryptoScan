@@ -8,12 +8,15 @@ using CEX_DEX_Parser.Services.Storage;
 using CEX_DEX_Parser.Services.Watchlist;
 using CEX_DEX_Parser.Watchdog.Collectors;
 using CEX_DEX_Parser.Watchdog.Feeds;
+using CEX_DEX_Parser.Watchdog.Metrics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.RateLimiting;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
@@ -117,7 +120,10 @@ builder.Services.AddHttpClient("mexc", c =>
 });
 
 if (builder.Configuration.GetValue<bool>("Watchdog:CollectorEnabled"))
+{
     builder.Services.AddHostedService<OrderBookCollectorService>();
+    builder.Services.AddHostedService<MinuteSamplerService>();
+}
 
 //LLM API calls configuration
 builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection(LlmOptions.Section));
@@ -200,6 +206,60 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
     app.UseHttpsRedirection();
     app.MapGet("/api/watchdog/dev/books", (BookRegistry r) => r.All());
+
+    app.MapGet("/api/watchdog/health", async (
+            HttpRequest req, IConfiguration cfg, BookRegistry registry, AppDbContext db, CancellationToken ct) =>
+    {
+        if (!HasAdminKey(req, cfg)) return Results.Unauthorized();
+
+        var now = DateTime.UtcNow;
+        var since = now.AddHours(-1);
+
+        var lastHour = await db.WatchdogMinutes
+            .Where(m => m.MinuteUtc >= since)
+            .GroupBy(m => m.PairId)
+            .Select(g => new
+            {
+                PairId = g.Key,
+                Valid = g.Sum(m => m.SamplesValid),
+                Within = g.Sum(m => m.SamplesWithinTarget)
+            })
+            .ToDictionaryAsync(x => x.PairId, ct);
+
+        var rows = registry.Pairs().Select(p =>
+        {
+            var view = registry.Get(p.PairId);
+            var lastMsg = registry.GetLastMessageUtc(p.PairId);
+            lastHour.TryGetValue(p.PairId, out var h);
+
+            return new
+            {
+                p.PairId,
+                Venue = p.VenueCode,
+                Symbol = p.VenueSymbol,
+                IsSynced = view?.IsSynced ?? false,
+                LastMessageAgeSec = lastMsg is { } t ? (int?)(now - t).TotalSeconds : null,
+                BookUpdatedAgeSec = view is null ? (int?)null : (int)(now - view.UpdatedUtc).TotalSeconds,
+                ResyncsSinceStart = registry.GetResyncs(p.PairId),
+                CoverageLastHourPct = h is null ? 0m : Math.Round(100m * h.Valid / 3600m, 1),
+                WithinTargetLastHourPct = h is null || h.Valid == 0
+                    ? (decimal?)null
+                    : Math.Round(100m * h.Within / h.Valid, 1)
+            };
+        });
+
+        return Results.Ok(rows);
+    })
+        .RequireRateLimiting("api");
+
+    static bool HasAdminKey(HttpRequest req, IConfiguration cfg)
+    {
+        var expected = cfg["Watchdog:AdminKey"];
+        if (string.IsNullOrEmpty(expected)) return false;   // no key configured → endpoint is closed
+        var given = req.Headers["X-Admin-Key"].ToString();
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
+    }
 }
 
 using (var scope = app.Services.CreateScope())
