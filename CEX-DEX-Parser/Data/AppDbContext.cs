@@ -17,6 +17,7 @@ namespace CEX_DEX_Parser.Data
         public DbSet<Token> Tokens => Set<Token>();
         public DbSet<Pair> Pairs => Set<Pair>();
         public DbSet<KpiTarget> KpiTargets => Set<KpiTarget>();
+        public DbSet<WatchdogMinute> WatchdogMinutes => Set<WatchdogMinute>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {

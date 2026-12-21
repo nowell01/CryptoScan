@@ -29,6 +29,8 @@ public sealed class GateDepthFeed(IHttpClientFactory httpFactory) : IDepthFeed
     public async Task StreamAsync(string symbol, ChannelWriter<DepthDelta> writer, CancellationToken ct)
     {
         using var ws = new ClientWebSocket();
+        ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
+        ws.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);   // .NET 9+
         await ws.ConnectAsync(WsUri, ct);
         await WebSocketIo.SendJsonAsync(ws, new
         {
