@@ -215,97 +215,99 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
     app.UseHttpsRedirection();
     app.MapGet("/api/watchdog/dev/books", (BookRegistry r) => r.All());
+}
 
-    app.MapGet("/api/watchdog/health", async (
+///api/watchdog/health
+app.MapGet("/api/watchdog/health", async (
             HttpRequest req, IConfiguration cfg, BookRegistry registry, AppDbContext db, CancellationToken ct) =>
-    {
-        if (!HasAdminKey(req, cfg)) return Results.Unauthorized();
+{
+    if (!HasAdminKey(req, cfg)) return Results.Unauthorized();
 
-        var now = DateTime.UtcNow;
-        var since = now.AddHours(-1);
+    var now = DateTime.UtcNow;
+    var since = now.AddHours(-1);
 
-        var lastHour = await db.WatchdogMinutes
-            .Where(m => m.MinuteUtc >= since)
-            .GroupBy(m => m.PairId)
-            .Select(g => new
-            {
-                PairId = g.Key,
-                Valid = g.Sum(m => m.SamplesValid),
-                Within = g.Sum(m => m.SamplesWithinTarget)
-            })
-            .ToDictionaryAsync(x => x.PairId, ct);
-
-        var rows = registry.Pairs().Select(p =>
+    var lastHour = await db.WatchdogMinutes
+        .Where(m => m.MinuteUtc >= since)
+        .GroupBy(m => m.PairId)
+        .Select(g => new
         {
-            var view = registry.Get(p.PairId);
-            var lastMsg = registry.GetLastMessageUtc(p.PairId);
-            lastHour.TryGetValue(p.PairId, out var h);
+            PairId = g.Key,
+            Valid = g.Sum(m => m.SamplesValid),
+            Within = g.Sum(m => m.SamplesWithinTarget)
+        })
+        .ToDictionaryAsync(x => x.PairId, ct);
 
-            return new
-            {
-                p.PairId,
-                Venue = p.VenueCode,
-                Symbol = p.VenueSymbol,
-                IsSynced = view?.IsSynced ?? false,
-                LastMessageAgeSec = lastMsg is { } t ? (int?)(now - t).TotalSeconds : null,
-                BookUpdatedAgeSec = view is null ? (int?)null : (int)(now - view.UpdatedUtc).TotalSeconds,
-                ResyncsSinceStart = registry.GetResyncs(p.PairId),
-                CoverageLastHourPct = h is null ? 0m : Math.Round(100m * h.Valid / 3600m, 1),
-                WithinTargetLastHourPct = h is null || h.Valid == 0
-                    ? (decimal?)null
-                    : Math.Round(100m * h.Within / h.Valid, 1)
-            };
-        });
+    var rows = registry.Pairs().Select(p =>
+    {
+        var view = registry.Get(p.PairId);
+        var lastMsg = registry.GetLastMessageUtc(p.PairId);
+        lastHour.TryGetValue(p.PairId, out var h);
 
-        return Results.Ok(rows);
-    })
+        return new
+        {
+            p.PairId,
+            Venue = p.VenueCode,
+            Symbol = p.VenueSymbol,
+            IsSynced = view?.IsSynced ?? false,
+            LastMessageAgeSec = lastMsg is { } t ? (int?)(now - t).TotalSeconds : null,
+            BookUpdatedAgeSec = view is null ? (int?)null : (int)(now - view.UpdatedUtc).TotalSeconds,
+            ResyncsSinceStart = registry.GetResyncs(p.PairId),
+            CoverageLastHourPct = h is null ? 0m : Math.Round(100m * h.Valid / 3600m, 1),
+            WithinTargetLastHourPct = h is null || h.Valid == 0
+                ? (decimal?)null
+                : Math.Round(100m * h.Within / h.Valid, 1)
+        };
+    });
+
+    return Results.Ok(rows);
+})
         .RequireRateLimiting("api");
 
-    static bool HasAdminKey(HttpRequest req, IConfiguration cfg)
-    {
-        var expected = cfg["Watchdog:AdminKey"];
-        if (string.IsNullOrEmpty(expected)) return false;   // no key configured → endpoint is closed
-        var given = req.Headers["X-Admin-Key"].ToString();
-        return CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
-    }
-
-    app.MapGet("/api/watchdog/pairs/{pairId:int}/summary", async (
-        int pairId, DateTimeOffset? from, DateTimeOffset? to,
-        HttpRequest req, IConfiguration cfg, AppDbContext db, CancellationToken ct) =>
-    {
-        if (!HasAdminKey(req, cfg)) return Results.Unauthorized();
-
-        var toUtc = (to ?? DateTimeOffset.UtcNow).UtcDateTime;
-        var fromUtc = (from ?? to?.AddDays(-7) ?? DateTimeOffset.UtcNow.AddDays(-7)).UtcDateTime;
-        if (fromUtc >= toUtc || toUtc - fromUtc > TimeSpan.FromDays(31))
-            return Results.BadRequest("Range must be positive and at most 31 days.");
-
-        var target = await db.KpiTargets.AsNoTracking()
-            .Where(t => t.PairId == pairId && t.EffectiveFrom <= toUtc
-                     && (t.EffectiveTo == null || t.EffectiveTo > toUtc))
-            .SingleOrDefaultAsync(ct);
-        if (target is null) return Results.NotFound($"No KPI target for pair {pairId} at {toUtc:u}.");
-
-        var minutes = await db.WatchdogMinutes.AsNoTracking()
-            .Where(m => m.PairId == pairId && m.MinuteUtc >= fromUtc && m.MinuteUtc < toUtc)
-            .OrderBy(m => m.MinuteUtc)
-            .ToListAsync(ct);
-
-        var breaches = await db.WatchdogBreaches.AsNoTracking()
-            .Where(b => b.PairId == pairId && b.StartedUtc < toUtc && (b.EndedUtc == null || b.EndedUtc > fromUtc))
-            .OrderBy(b => b.StartedUtc)
-            .Select(b => new { b.StartedUtc, b.EndedUtc })
-            .ToListAsync(ct);
-
-        return Results.Ok(new
-        {
-            Summary = KpiCalculator.Summarize(minutes, fromUtc, toUtc, target.MinUptimePct),
-            Breaches = breaches
-        });
-    })
-    .RequireRateLimiting("api");
+static bool HasAdminKey(HttpRequest req, IConfiguration cfg)
+{
+    var expected = cfg["Watchdog:AdminKey"];
+    if (string.IsNullOrEmpty(expected)) return false;   // no key configured → endpoint is closed
+    var given = req.Headers["X-Admin-Key"].ToString();
+    return CryptographicOperations.FixedTimeEquals(
+        Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
 }
+
+/// /api/watchdog/pairs/{pairId:int}/summary
+app.MapGet("/api/watchdog/pairs/{pairId:int}/summary", async (
+    int pairId, DateTimeOffset? from, DateTimeOffset? to,
+    HttpRequest req, IConfiguration cfg, AppDbContext db, CancellationToken ct) =>
+{
+    if (!HasAdminKey(req, cfg)) return Results.Unauthorized();
+
+    var toUtc = (to ?? DateTimeOffset.UtcNow).UtcDateTime;
+    var fromUtc = (from ?? to?.AddDays(-7) ?? DateTimeOffset.UtcNow.AddDays(-7)).UtcDateTime;
+    if (fromUtc >= toUtc || toUtc - fromUtc > TimeSpan.FromDays(31))
+        return Results.BadRequest("Range must be positive and at most 31 days.");
+
+    var target = await db.KpiTargets.AsNoTracking()
+        .Where(t => t.PairId == pairId && t.EffectiveFrom <= toUtc
+                 && (t.EffectiveTo == null || t.EffectiveTo > toUtc))
+        .SingleOrDefaultAsync(ct);
+    if (target is null) return Results.NotFound($"No KPI target for pair {pairId} at {toUtc:u}.");
+
+    var minutes = await db.WatchdogMinutes.AsNoTracking()
+        .Where(m => m.PairId == pairId && m.MinuteUtc >= fromUtc && m.MinuteUtc < toUtc)
+        .OrderBy(m => m.MinuteUtc)
+        .ToListAsync(ct);
+
+    var breaches = await db.WatchdogBreaches.AsNoTracking()
+        .Where(b => b.PairId == pairId && b.StartedUtc < toUtc && (b.EndedUtc == null || b.EndedUtc > fromUtc))
+        .OrderBy(b => b.StartedUtc)
+        .Select(b => new { b.StartedUtc, b.EndedUtc })
+        .ToListAsync(ct);
+
+    return Results.Ok(new
+    {
+        Summary = KpiCalculator.Summarize(minutes, fromUtc, toUtc, target.MinUptimePct),
+        Breaches = breaches
+    });
+})
+.RequireRateLimiting("api");
 
 using (var scope = app.Services.CreateScope())
 {
