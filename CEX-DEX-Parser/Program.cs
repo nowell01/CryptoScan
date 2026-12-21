@@ -7,8 +7,10 @@ using CEX_DEX_Parser.Services.Insights;
 using CEX_DEX_Parser.Services.LLM;
 using CEX_DEX_Parser.Services.Storage;
 using CEX_DEX_Parser.Services.Watchlist;
+using CEX_DEX_Parser.Watchdog.Alerts;
 using CEX_DEX_Parser.Watchdog.Collectors;
 using CEX_DEX_Parser.Watchdog.Feeds;
+using CEX_DEX_Parser.Watchdog.Kpi;
 using CEX_DEX_Parser.Watchdog.Metrics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -127,6 +129,7 @@ if (builder.Configuration.GetValue<bool>("Watchdog:CollectorEnabled"))
 {
     builder.Services.AddHostedService<OrderBookCollectorService>();
     builder.Services.AddHostedService<MinuteSamplerService>();
+    builder.Services.AddHostedService<BreachAlertService>();
 }
 
 //LLM API calls configuration
@@ -175,6 +178,7 @@ builder.Services.AddSingleton<IPriceHistoryStore, DbPriceHistoryStore>();
 builder.Services.AddSingleton<ITelegramNotifier, TelegramNotifier>();
 builder.Services.AddSingleton<ArbitrageDetector>();
 builder.Services.AddSingleton<PriceCache>();
+builder.Services.AddSingleton<IWatchdogNotifier, TelegramWatchdogNotifier>();
 // Allowed symbols list
 builder.Services.AddSingleton(new SymbolAllowlist(TrackedPairs.Default));
 //Collectors and feeds for the watchdog service
@@ -265,6 +269,42 @@ if (app.Environment.IsDevelopment())
         return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
     }
+
+    app.MapGet("/api/watchdog/pairs/{pairId:int}/summary", async (
+        int pairId, DateTimeOffset? from, DateTimeOffset? to,
+        HttpRequest req, IConfiguration cfg, AppDbContext db, CancellationToken ct) =>
+    {
+        if (!HasAdminKey(req, cfg)) return Results.Unauthorized();
+
+        var toUtc = (to ?? DateTimeOffset.UtcNow).UtcDateTime;
+        var fromUtc = (from ?? to?.AddDays(-7) ?? DateTimeOffset.UtcNow.AddDays(-7)).UtcDateTime;
+        if (fromUtc >= toUtc || toUtc - fromUtc > TimeSpan.FromDays(31))
+            return Results.BadRequest("Range must be positive and at most 31 days.");
+
+        var target = await db.KpiTargets.AsNoTracking()
+            .Where(t => t.PairId == pairId && t.EffectiveFrom <= toUtc
+                     && (t.EffectiveTo == null || t.EffectiveTo > toUtc))
+            .SingleOrDefaultAsync(ct);
+        if (target is null) return Results.NotFound($"No KPI target for pair {pairId} at {toUtc:u}.");
+
+        var minutes = await db.WatchdogMinutes.AsNoTracking()
+            .Where(m => m.PairId == pairId && m.MinuteUtc >= fromUtc && m.MinuteUtc < toUtc)
+            .OrderBy(m => m.MinuteUtc)
+            .ToListAsync(ct);
+
+        var breaches = await db.WatchdogBreaches.AsNoTracking()
+            .Where(b => b.PairId == pairId && b.StartedUtc < toUtc && (b.EndedUtc == null || b.EndedUtc > fromUtc))
+            .OrderBy(b => b.StartedUtc)
+            .Select(b => new { b.StartedUtc, b.EndedUtc })
+            .ToListAsync(ct);
+
+        return Results.Ok(new
+        {
+            Summary = KpiCalculator.Summarize(minutes, fromUtc, toUtc, target.MinUptimePct),
+            Breaches = breaches
+        });
+    })
+    .RequireRateLimiting("api");
 }
 
 using (var scope = app.Services.CreateScope())
