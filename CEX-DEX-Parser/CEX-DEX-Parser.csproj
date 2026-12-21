@@ -33,9 +33,7 @@
     <PackageReference Include="Telegram.Bot" Version="22.10.5.2" />
   </ItemGroup>
 	<ItemGroup>
-		<Protobuf Include="Watchdog\Mexc\Proto\*.proto"
-				  ProtoRoot="Watchdog\Mexc\Proto"
-				  GrpcServices="None" />
+		<Protobuf Include="Watchdog\Mexc\Proto\*.proto" ProtoRoot="Watchdog\Mexc\Proto" GrpcServices="None" />
 	</ItemGroup>
 
 </Project>
