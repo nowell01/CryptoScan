@@ -8,6 +8,8 @@ namespace CEX_DEX_Parser.Services.Storage
         {
             Task<bool> AddAsync(string chatId, CancellationToken ct = default);
             Task<List<string>> GetAllAsync();
+            // Returns true if the chat was subscribed and is now removed
+            Task<bool> RemoveAsync(string chatId, CancellationToken ct = default);
         }
 
         public interface IAlertLogStore

@@ -27,6 +27,18 @@ namespace CEX_DEX_Parser.Services.Storage
             return inserted == 1;
         }
 
+        public async Task<bool> RemoveAsync(string chatId, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(chatId)) return false;
+
+            await using var db = await _factory.CreateDbContextAsync(ct);
+            var deleted = await db.TelegramSubscribers
+                .Where(s => s.ChatId == chatId)
+                .ExecuteDeleteAsync(ct);
+
+            return deleted > 0;
+        }
+
         public async Task<List<string>> GetAllAsync()
         {
             await using var db = await _factory.CreateDbContextAsync();

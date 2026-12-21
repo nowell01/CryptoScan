@@ -1,5 +1,6 @@
 using CEX_DEX_Parser.Data;
 using CEX_DEX_Parser.Hubs;
+using CEX_DEX_Parser.Security;
 using CEX_DEX_Parser.Services;
 using CEX_DEX_Parser.Services.ExchangeClients;
 using CEX_DEX_Parser.Services.Insights;
@@ -59,6 +60,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownIPNetworks.Clear();     // ACA's proxy isn't loopback, so the default trust list would ignore it
     o.KnownProxies.Clear();
 });
+
+// SEC-04 — ProblemDetails error responses, HSTS, security headers
+builder.Services.AddApiHardening();
 
 // SignalR
 builder.Services.AddSignalR();
@@ -199,6 +203,7 @@ builder.Services.AddHostedService<TelegramWebhookRegistrar>();
 var app = builder.Build();
 
 app.UseForwardedHeaders();   // PR2 — must run first: everything below reads RemoteIpAddress
+app.UseApiHardening();       // SEC-04 — headers + exception handler + HSTS (needs the forwarded scheme)
 
 if (app.Environment.IsDevelopment())
 {

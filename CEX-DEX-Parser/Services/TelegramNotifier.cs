@@ -1,6 +1,7 @@
 using CEX_DEX_Parser.Services.Storage;
 using System.Collections.Concurrent;
 using Telegram.Bot;
+using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types.Enums;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
@@ -14,7 +15,8 @@ namespace CEX_DEX_Parser.Services
 
     public class TelegramNotifier : ITelegramNotifier
     {
-        private readonly ITelegramBotClient _bot;
+        // null when Telegram:BotToken is empty: the API keeps running and Telegram sends are skipped
+        private readonly ITelegramBotClient? _bot;
         private readonly IChatIdStore _store;
         private readonly ILogger<TelegramNotifier> _logger;
         private readonly ConcurrentDictionary<string, DateTime> _lastSent = new();
@@ -24,12 +26,25 @@ namespace CEX_DEX_Parser.Services
         {
             _logger = logger;
             _store = store;
-            _bot = new TelegramBotClient(config["Telegram:BotToken"]
-                ?? throw new InvalidOperationException("Telegram:BotToken is not configured."));
+
+            // SEC-05 — appsettings.json ships "BotToken": "", which used to crash on first use
+            var token = config["Telegram:BotToken"];
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                _logger.LogWarning("Telegram:BotToken is not configured; Telegram alerts are disabled.");
+                return;
+            }
+
+            _bot = new TelegramBotClient(token);
         }
+
+        public bool IsEnabled => _bot is not null;
 
         public async Task SendAsync(string message, string key = "", CancellationToken ct = default)
         {
+            if (!IsEnabled)
+                return;
+
             try
             {
                 if (!string.IsNullOrEmpty(key))
@@ -56,11 +71,12 @@ namespace CEX_DEX_Parser.Services
                 {
                     try
                     {
-                        await _bot.SendMessage(
-                            chatId: chatId,
-                            text: message,
-                            parseMode: ParseMode.Html,
-                            cancellationToken: ct);
+                        await SendToChatAsync(chatId, message, ct);
+                    }
+                    catch (Exception ex) when (IsChatGone(ex))
+                    {
+                        // SEC-05 — the user blocked the bot or deleted the chat; stop sending to it
+                        await PruneAsync(chatId, ct);
                     }
                     catch (Exception ex)
                     {
@@ -77,9 +93,12 @@ namespace CEX_DEX_Parser.Services
 
         public async Task SendWelcomeMessageAsync(string message, string chatId, CancellationToken ct = default)
         {
+            if (!IsEnabled)
+                return;
+
             try
             {
-                await _bot.SendMessage(chatId: chatId, text: message, parseMode: ParseMode.Html, cancellationToken: ct);
+                await SendToChatAsync(chatId, message, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -89,6 +108,26 @@ namespace CEX_DEX_Parser.Services
             {
                 // Log to warn, but don't throw - we don't want to block the subscription process if the welcome message fails
                 _logger.LogWarning(ex, "Failed to send welcome message to chat {ChatId}", chatId);
+            }
+        }
+
+        // The one place that talks to Telegram; tests override it
+        protected virtual Task SendToChatAsync(string chatId, string text, CancellationToken ct) =>
+            _bot!.SendMessage(chatId: chatId, text: text, parseMode: ParseMode.Html, cancellationToken: ct);
+
+        // 403 Forbidden = "bot was blocked by the user" / "user is deactivated" / "bot was kicked"
+        public static bool IsChatGone(Exception ex) => ex is ApiRequestException { ErrorCode: 403 };
+
+        private async Task PruneAsync(string chatId, CancellationToken ct)
+        {
+            try
+            {
+                if (await _store.RemoveAsync(chatId, ct))
+                    _logger.LogInformation("Removed Telegram subscriber {ChatId}: bot was blocked", chatId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to remove blocked Telegram subscriber {ChatId}", chatId);
             }
         }
     }

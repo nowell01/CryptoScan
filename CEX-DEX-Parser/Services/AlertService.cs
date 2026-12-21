@@ -2,6 +2,7 @@ using CEX_DEX_Parser.Hubs;
 using CEX_DEX_Parser.Models;
 using CEX_DEX_Parser.Services.Storage;
 using Microsoft.AspNetCore.SignalR;
+using System.Net;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
 namespace CEX_DEX_Parser.Services
@@ -39,13 +40,18 @@ namespace CEX_DEX_Parser.Services
 
         public static class TelegramAlertFormatter
         {
+            // SEC-05 — the message is sent with ParseMode.Html, so text values must be encoded
             public static string Format(AlertLog alert)
             {
-                return $"""
-                    <b>Arbitrage Alert {alert.Symbol}</b>
+                var symbol = WebUtility.HtmlEncode(alert.Symbol);
+                var low = WebUtility.HtmlEncode(alert.LowExchange);
+                var high = WebUtility.HtmlEncode(alert.HighExchange);
 
-                    <b>Buy on:</b>  {alert.LowExchange}  @ ${alert.LowPrice:0.##########}
-                    <b>Sell on:</b> {alert.HighExchange} @ ${alert.HighPrice:0.##########}
+                return $"""
+                    <b>Arbitrage Alert {symbol}</b>
+
+                    <b>Buy on:</b>  {low}  @ ${alert.LowPrice:0.##########}
+                    <b>Sell on:</b> {high} @ ${alert.HighPrice:0.##########}
 
                     <b>Spread:</b> {alert.SpreadPercent:F2}%
                     {alert.TriggeredAt:yyyy-MM-dd HH:mm:ss} UTC
