@@ -179,5 +179,11 @@ public class TelegramWebhookTests : IAsyncLifetime
             Sent.Add((chatId, message));
             return Task.CompletedTask;
         }
+        // imherited from ITelegramNotifier, but not used in this test; just record the message and return true
+        public Task<bool> SendDirectAsync(string chatId, string message, CancellationToken ct = default)
+        {
+            Sent.Add((chatId, message));
+            return Task.FromResult(true);
+        }
     }
 }

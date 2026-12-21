@@ -11,6 +11,7 @@ namespace CEX_DEX_Parser.Services
     {
         Task SendAsync(string message, string key = "", CancellationToken ct = default);
         Task SendWelcomeMessageAsync(string message, string chatId, CancellationToken ct = default);
+        Task<bool> SendDirectAsync(string chatId, string message, CancellationToken ct = default);
     }
 
     public class TelegramNotifier : ITelegramNotifier
@@ -109,6 +110,15 @@ namespace CEX_DEX_Parser.Services
                 // Log to warn, but don't throw - we don't want to block the subscription process if the welcome message fails
                 _logger.LogWarning(ex, "Failed to send welcome message to chat {ChatId}", chatId);
             }
+        }
+
+        public async Task<bool> SendDirectAsync(string chatId, string message, CancellationToken ct = default)
+        {
+            if (!IsEnabled)
+                return false;
+
+            await SendToChatAsync(chatId, message, ct);
+            return true;
         }
 
         // The one place that talks to Telegram; tests override it

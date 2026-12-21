@@ -372,6 +372,59 @@ namespace CEX_DEX_Parser.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.Watchlist.WatchdogBreach", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("AlertSentUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("alert_sent_utc");
+
+                    b.Property<DateTime?>("EndedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_utc");
+
+                    b.Property<int>("KpiTargetId")
+                        .HasColumnType("integer")
+                        .HasColumnName("kpi_target_id");
+
+                    b.Property<int>("PairId")
+                        .HasColumnType("integer")
+                        .HasColumnName("pair_id");
+
+                    b.Property<DateTime?>("ResolvedSentUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_sent_utc");
+
+                    b.Property<DateTime>("StartedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_watchdog_breaches");
+
+                    b.HasIndex("KpiTargetId")
+                        .HasDatabaseName("ix_watchdog_breaches_kpi_target_id");
+
+                    b.HasIndex("PairId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_watchdog_breaches_pair_id")
+                        .HasFilter("ended_utc IS NULL");
+
+                    b.HasIndex("PairId", "StartedUtc")
+                        .HasDatabaseName("ix_watchdog_breaches_pair_id_started_utc");
+
+                    b.ToTable("watchdog_breaches", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_watchdog_breaches_period", "ended_utc IS NULL OR ended_utc > started_utc");
+                        });
+                });
+
             modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.Watchlist.WatchdogMinute", b =>
                 {
                     b.Property<long>("Id")
@@ -581,6 +634,27 @@ namespace CEX_DEX_Parser.Migrations
                     b.Navigation("Token");
 
                     b.Navigation("Venue");
+                });
+
+            modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.Watchlist.WatchdogBreach", b =>
+                {
+                    b.HasOne("CEX_DEX_Parser.Data.Entities.Watchlist.KpiTarget", "KpiTarget")
+                        .WithMany()
+                        .HasForeignKey("KpiTargetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_watchdog_breaches_kpi_targets_kpi_target_id");
+
+                    b.HasOne("CEX_DEX_Parser.Data.Entities.Watchlist.Pair", "Pair")
+                        .WithMany()
+                        .HasForeignKey("PairId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_watchdog_breaches_pairs_pair_id");
+
+                    b.Navigation("KpiTarget");
+
+                    b.Navigation("Pair");
                 });
 
             modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.Watchlist.WatchdogMinute", b =>
