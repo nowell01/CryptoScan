@@ -12,6 +12,7 @@ using CEX_DEX_Parser.Watchdog.Collectors;
 using CEX_DEX_Parser.Watchdog.Feeds;
 using CEX_DEX_Parser.Watchdog.Kpi;
 using CEX_DEX_Parser.Watchdog.Metrics;
+using CEX_DEX_Parser.Watchdog.Reports;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
@@ -130,6 +131,7 @@ if (builder.Configuration.GetValue<bool>("Watchdog:CollectorEnabled"))
     builder.Services.AddHostedService<OrderBookCollectorService>();
     builder.Services.AddHostedService<MinuteSamplerService>();
     builder.Services.AddHostedService<BreachAlertService>();
+    builder.Services.AddHostedService<WeeklyReportWorker>();
 }
 
 //LLM API calls configuration
@@ -197,6 +199,8 @@ builder.Services.AddScoped<ExchangeService>();
 builder.Services.AddScoped<AlertService>();
 builder.Services.AddScoped<AlertInsightsService>();
 builder.Services.AddScoped<IWatchlistStore, DbWatchlistStore>();
+builder.Services.AddScoped<ReportSummaryWriter>();
+builder.Services.AddScoped<WeeklyReportService>();
 
 builder.Services.AddHostedService<RetentionService>();
 builder.Services.AddHostedService<PriceMonitorService>();
@@ -217,7 +221,7 @@ if (app.Environment.IsDevelopment())
     app.MapGet("/api/watchdog/dev/books", (BookRegistry r) => r.All());
 }
 
-///api/watchdog/health
+/// /api/watchdog/health
 app.MapGet("/api/watchdog/health", async (
             HttpRequest req, IConfiguration cfg, BookRegistry registry, AppDbContext db, CancellationToken ct) =>
 {
@@ -320,6 +324,26 @@ using (var scope = app.Services.CreateScope())
         await WatchlistDevSeeder.SeedAsync(db, store);
     }
 }
+
+/// /api/watchdog/tokens/{tokenId:int}/report
+// GET = preview, POST = also send it to the private Watchdog chat. Neither is saved.
+app.MapMethods("/api/watchdog/tokens/{tokenId:int}/report", ["GET", "POST"], async (
+    int tokenId, int? days, HttpRequest req, IConfiguration cfg, WeeklyReportService reports, CancellationToken ct) =>
+{
+    if (!HasAdminKey(req, cfg)) return Results.Unauthorized();
+    if (days is < 1 or > 31) return Results.BadRequest("days must be between 1 and 31.");
+
+    var now = DateTime.UtcNow;
+    var to = now.Date.AddHours(now.Hour);
+    var report = await reports.BuildAsync(tokenId, to.AddDays(-(days ?? 7)), to, ct);
+    if (report is null) return Results.NotFound($"No active pairs with a target for token {tokenId}.");
+
+    var html = await reports.RenderAsync(report, ct);
+    if (HttpMethods.IsPost(req.Method) && !await reports.SendAsync(report, html, ct))
+        return Results.Problem("Telegram is not configured.");
+    return Results.Content(html, "text/html; charset=utf-8");
+})
+.RequireRateLimiting("llm");
 
 app.UseCors("AllowReact");
 app.UseRateLimiter();        // PR2 — after forwarded headers, so partitions use the real client IP

@@ -1,7 +1,9 @@
 using CEX_DEX_Parser.Services.Storage;
 using System.Collections.Concurrent;
+using System.Text;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
+using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
@@ -12,6 +14,7 @@ namespace CEX_DEX_Parser.Services
         Task SendAsync(string message, string key = "", CancellationToken ct = default);
         Task SendWelcomeMessageAsync(string message, string chatId, CancellationToken ct = default);
         Task<bool> SendDirectAsync(string chatId, string message, CancellationToken ct = default);
+        Task<bool> SendDirectFileAsync(string chatId, string caption, string fileName, string content, CancellationToken ct = default);
     }
 
     public class TelegramNotifier : ITelegramNotifier
@@ -118,6 +121,17 @@ namespace CEX_DEX_Parser.Services
                 return false;
 
             await SendToChatAsync(chatId, message, ct);
+            return true;
+        }
+
+        public async Task<bool> SendDirectFileAsync(string chatId, string caption, string fileName, string content, CancellationToken ct = default)
+        {
+            if (!IsEnabled)
+                return false;
+
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
+            await _bot!.SendDocument(chatId: chatId, document: InputFile.FromStream(stream, fileName),
+                caption: caption, parseMode: ParseMode.Html, cancellationToken: ct);
             return true;
         }
 

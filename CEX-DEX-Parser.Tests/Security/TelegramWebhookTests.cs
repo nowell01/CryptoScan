@@ -185,5 +185,7 @@ public class TelegramWebhookTests : IAsyncLifetime
             Sent.Add((chatId, message));
             return Task.FromResult(true);
         }
+        public Task<bool> SendDirectFileAsync(string chatId, string caption, string fileName, string content, CancellationToken ct = default) =>
+    Task.FromResult(true);
     }
 }
