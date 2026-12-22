@@ -538,6 +538,58 @@ namespace CEX_DEX_Parser.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.Watchlist.WatchdogReport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Caption")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("caption");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("Html")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("html");
+
+                    b.Property<DateTime?>("SentUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_utc");
+
+                    b.Property<int>("TokenId")
+                        .HasColumnType("integer")
+                        .HasColumnName("token_id");
+
+                    b.Property<DateTime>("WeekStartUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("week_start_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_watchdog_reports");
+
+                    b.HasIndex("TokenId", "WeekStartUtc")
+                        .IsUnique()
+                        .HasDatabaseName("ix_watchdog_reports_token_id_week_start_utc");
+
+                    b.ToTable("watchdog_reports", (string)null);
+                });
+
             modelBuilder.Entity("CEX_DEX_Parser.Models.AlertLog", b =>
                 {
                     b.Property<string>("Id")
@@ -676,6 +728,18 @@ namespace CEX_DEX_Parser.Migrations
                     b.Navigation("KpiTarget");
 
                     b.Navigation("Pair");
+                });
+
+            modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.Watchlist.WatchdogReport", b =>
+                {
+                    b.HasOne("CEX_DEX_Parser.Data.Entities.Watchlist.Token", "Token")
+                        .WithMany()
+                        .HasForeignKey("TokenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_watchdog_reports_tokens_token_id");
+
+                    b.Navigation("Token");
                 });
 
             modelBuilder.Entity("CEX_DEX_Parser.Data.Entities.PriceSnapshot", b =>
