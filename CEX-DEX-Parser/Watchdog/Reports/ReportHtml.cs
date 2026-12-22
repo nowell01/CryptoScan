@@ -114,7 +114,7 @@ public static class ReportHtml
     private static string Period(WeeklyReport r) =>
         $"{r.FromUtc.ToString("d MMM", Inv)} to {r.ToUtc.AddTicks(-1).ToString("d MMM yyyy", Inv)}";
 
-    private static string Duration(int minutes) =>
+    internal static string Duration(int minutes) =>
         minutes < 60 ? $"{minutes.ToString(Inv)} min" : $"{(minutes / 60).ToString(Inv)} h {(minutes % 60).ToString(Inv)} min";
 
     private static string Pct(decimal? v) => v is { } x ? x.ToString("0.0", Inv) + "%" : "n/a";

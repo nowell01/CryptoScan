@@ -94,7 +94,7 @@ public class WeeklyReportTests
     {
         var text = "GATE was within target 80% of the time, against 90% required. Sell-side depth of $5,000 was met 80.0% of the time. Ask why.";
         var llm = new FakeLlm($$"""{"summary": "{{text}}"}""");
-        Assert.Equal(text, await Writer(llm).WriteAsync(Report(), CancellationToken.None));
+        Assert.Equal($"{text} {ReportSummaryWriter.Question(Report())}", await Writer(llm).WriteAsync(Report(), CancellationToken.None));
         Assert.Equal(1, llm.Calls);
     }
 
@@ -107,7 +107,7 @@ public class WeeklyReportTests
         var llm = new FakeLlm("""{"summary": "Coverage was 85.7%."}""");
 
         Assert.Contains("85.7%", ReportHtml.Render(r, null));
-        Assert.Equal("Coverage was 85.7%.", await Writer(llm).WriteAsync(r, CancellationToken.None));
+        Assert.Equal($"Coverage was 85.7%. {ReportSummaryWriter.Question(r)}", await Writer(llm).WriteAsync(r, CancellationToken.None));
     }
 
     [Theory]
@@ -140,5 +140,20 @@ public class WeeklyReportTests
             Calls++;
             return reply is null ? throw new LlmException("down") : Task.FromResult(new LlmResult(reply, "stop", 1, 1));
         }
+    }
+
+    [Fact]
+    public void Question_OnlyMentionsWhatHappened()
+    {
+        WeeklyReport Build(params VenueInput[] v) => WeeklyReportBuilder.Build("CGPT", Mon, Mon.AddDays(7), v);
+
+        Assert.Contains("the 1 episode when", ReportSummaryWriter.Question(Report()));
+
+        var separate = ReportSummaryWriter.Question(Build(Venue("gate", B(20, 40)), Venue("mexc", B(50, 60))));
+        Assert.DoesNotContain("same time", separate);
+        Assert.Contains("sell-side depth on MEXC", separate);
+
+        var good = new VenueInput("gate", "CGPT", Target, [M(Mon, 60, 8000, 18000)], []);
+        Assert.Contains("hold these levels", ReportSummaryWriter.Question(Build(good)));
     }
 }
