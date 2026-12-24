@@ -16,6 +16,8 @@ using CEX_DEX_Parser.Watchdog.Reports;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Configuration.Json;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
@@ -25,6 +27,21 @@ using System.Threading.RateLimiting;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Watchdog watchlist and default KPI target (read by the seeder when Watchdog:SeedWatchlist is true).
+// Placed right after the appsettings files, so environment variables can still override any value.
+var sources = builder.Configuration.Sources;
+var afterAppSettings = sources
+    .Select((src, i) => (src, i))
+    .LastOrDefault(x => x.src is FileConfigurationSource f && f.Path?.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) == true)
+    .i + 1;
+sources.Insert(afterAppSettings, new JsonConfigurationSource
+{
+    Path = "watchdog-watchlist.json",
+    Optional = true,
+    ReloadOnChange = false,
+    FileProvider = new PhysicalFileProvider(builder.Environment.ContentRootPath)
+});
 
 // PostgreSQL db context connection
 builder.Services.AddDbContextFactory<AppDbContext>(o =>
@@ -322,6 +339,18 @@ using (var scope = app.Services.CreateScope())
     {
         var store = scope.ServiceProvider.GetRequiredService<IWatchlistStore>();
         await WatchlistDevSeeder.SeedAsync(db, store);
+    }
+    // Production watchlist seed: read from watchdog-watchlist.json (next to appsettings.json) and write to the db
+    if (app.Configuration.GetValue<bool>("Watchdog:SeedWatchlist"))
+    {
+        var store = scope.ServiceProvider.GetRequiredService<IWatchlistStore>();
+        var entries = app.Configuration.GetSection("Watchdog:Watchlist").Get<List<WatchlistEntry>>() ?? [];
+        var target = app.Configuration.GetSection("Watchdog:DefaultTarget").Get<DefaultKpiTarget>() ?? new();
+        var seeded = await WatchlistSeeder.SeedAsync(db, store, entries, target, DateTime.UtcNow);
+        app.Logger.LogInformation(
+            "Watchlist seed: {Tokens} tokens, {Pairs} pairs, {Targets} targets added; skipped: {Skipped}",
+            seeded.TokensAdded, seeded.PairsAdded, seeded.TargetsAdded,
+            seeded.Skipped.Count == 0 ? "none" : string.Join("; ", seeded.Skipped));
     }
 }
 
