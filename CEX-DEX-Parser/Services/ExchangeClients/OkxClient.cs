@@ -1,5 +1,6 @@
-using System.Text.Json;
 using CEX_DEX_Parser.Models;
+using System.Globalization;
+using System.Text.Json;
 
 namespace CEX_DEX_Parser.Services.ExchangeClients
 {
@@ -30,7 +31,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
                 var data = root.GetProperty("data");
                 if (data.GetArrayLength() == 0)
                 {
-                    _logger.LogWarning("OKX: empty data array for {Symbol}", symbol);
+                    _logger.LogDebug("OKX: empty data array for {Symbol}", symbol);
                     return null;
                 }
 
@@ -48,7 +49,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
                 {
                     Exchange = "OKX",
                     Symbol = symbol,
-                    Price = decimal.Parse(ticker.GetProperty("last").GetString()!),
+                    Price = decimal.Parse(ticker.GetProperty("last").GetString()!, CultureInfo.InvariantCulture),
                     Volume24h = volume,
                     Timestamp = DateTime.UtcNow
                 };

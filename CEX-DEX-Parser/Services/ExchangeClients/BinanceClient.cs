@@ -1,5 +1,6 @@
-using System.Text.Json;
 using CEX_DEX_Parser.Models;
+using System.Globalization;
+using System.Text.Json;
 
 namespace CEX_DEX_Parser.Services
 {
@@ -30,8 +31,8 @@ namespace CEX_DEX_Parser.Services
                 {
                     Exchange = "Binance",
                     Symbol = symbol,
-                    Price = decimal.Parse(root.GetProperty("lastPrice").GetString()!),
-                    Volume24h = decimal.Parse(root.GetProperty("quoteVolume").GetString()!),
+                    Price = decimal.Parse(root.GetProperty("lastPrice").GetString()!, CultureInfo.InvariantCulture),
+                    Volume24h = decimal.Parse(root.GetProperty("quoteVolume").GetString()!, CultureInfo.InvariantCulture),
                     Timestamp = DateTime.UtcNow
                 };
             }
