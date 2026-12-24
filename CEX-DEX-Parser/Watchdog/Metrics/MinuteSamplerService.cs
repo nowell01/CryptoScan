@@ -1,6 +1,7 @@
 ﻿using CEX_DEX_Parser.Data;
 using CEX_DEX_Parser.Data.Entities.Watchlist;
 using CEX_DEX_Parser.Watchdog.Collectors;
+using Microsoft.EntityFrameworkCore;
 
 namespace CEX_DEX_Parser.Watchdog.Metrics;
 
@@ -83,8 +84,26 @@ public sealed class MinuteSamplerService(
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            foreach (var m in _pending) m.Id = 0;   // a failed earlier attempt may have left a temporary key
-            db.WatchdogMinutes.AddRange(_pending);
+            // During a deploy the old and new replicas overlap, so a minute may already be saved.
+            var from = _pending.Min(m => m.MinuteUtc);
+            var to = _pending.Max(m => m.MinuteUtc);
+            var saved = await db.WatchdogMinutes
+                .Where(m => m.MinuteUtc >= from && m.MinuteUtc <= to)
+                .ToDictionaryAsync(m => (m.PairId, m.MinuteUtc), ct);
+
+            foreach (var m in _pending)
+            {
+                if (!saved.TryGetValue((m.PairId, m.MinuteUtc), out var row))
+                {
+                    m.Id = 0;
+                    db.WatchdogMinutes.Add(m);
+                }
+                else if (m.SamplesTotal > row.SamplesTotal)   // keep the fuller minute
+                {
+                    m.Id = row.Id;
+                    db.Entry(row).CurrentValues.SetValues(m);
+                }
+            }
             await db.SaveChangesAsync(ct);
             _pending.Clear();
         }

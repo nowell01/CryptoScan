@@ -21,7 +21,9 @@ public sealed class BookSynchronizer
             _buffer.Enqueue(delta);
             return SyncResult.Buffered;
         }
-        return Apply(delta);
+        var result = Apply(delta);
+        if (result == SyncResult.Gap) _buffer.Enqueue(delta);
+        return result;
     }
 
     public SyncResult OnSnapshot(BookSnapshot snapshot)
@@ -39,7 +41,10 @@ public sealed class BookSynchronizer
         IsSynced = true;
 
         while (_buffer.Count > 0)
-            if (Apply(_buffer.Dequeue()) == SyncResult.Gap) return SyncResult.Gap;
+        {
+            if (Apply(_buffer.Peek()) == SyncResult.Gap) return SyncResult.Gap;
+            _buffer.Dequeue();
+        }
 
         return SyncResult.Synced;
     }
@@ -47,15 +52,9 @@ public sealed class BookSynchronizer
     private SyncResult Apply(DepthDelta delta)
     {
         if (delta.LastId <= Book.LastUpdateId) return SyncResult.Stale;      // old or duplicate
-        if (delta.FirstId > Book.LastUpdateId + 1) { Reset(); return SyncResult.Gap; } // missed updates
+        if (delta.FirstId > Book.LastUpdateId + 1) { IsSynced = false; return SyncResult.Gap; } // missed updates
 
         Book.ApplyDelta(delta);
         return SyncResult.Applied;
-    }
-
-    private void Reset()
-    {
-        IsSynced = false;
-        _buffer.Clear();
     }
 }
