@@ -9,7 +9,7 @@
             "DOGE/USDT", "ADA/USDT", "LTC/USDT", "AVAX/USDT", "GRAM/USDT",
             "AAVE/USDT", "ARB/USDT", "BNB/USDT", "STRK/USDT", "HYPE/USDT",
             "TRX/USDT", "PEPE/USDT", "LINK/USDT", "TRUMP/USDT", "SHIB/USDT",
-            "XLM/USDT", "NEAR/USDT", "ZEC/USDT", "XAUT/USDT"
+            "XLM/USDT", "NEAR/USDT", "ZEC/USDT", "ENA/USDT"
         };
     }
 }

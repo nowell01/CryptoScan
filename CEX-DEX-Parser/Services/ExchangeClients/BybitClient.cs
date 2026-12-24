@@ -1,5 +1,6 @@
-using System.Text.Json;
 using CEX_DEX_Parser.Models;
+using System.Globalization;
+using System.Text.Json;
 
 namespace CEX_DEX_Parser.Services.ExchangeClients
 {
@@ -27,10 +28,21 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 var root = doc.RootElement;
 
-                var list = root.GetProperty("result").GetProperty("list");
-                if (list.GetArrayLength() == 0)
+                // Bybit answers HTTP 200 even for errors; the real status is in retCode
+                var retCode = root.GetProperty("retCode").GetInt32();
+                if (retCode != 0)
                 {
-                    _logger.LogWarning("Bybit: empty ticker list for {Symbol}", symbol);
+                    var retMsg = root.GetProperty("retMsg").GetString();
+                    if (retMsg == "Not supported symbols")
+                        _logger.LogDebug("Bybit does not list {Symbol} on spot", symbol);
+                    else
+                        _logger.LogWarning("Bybit error for {Symbol}: {Code} {Message}", symbol, retCode, retMsg);
+                    return null;
+                }
+
+                if (!root.GetProperty("result").TryGetProperty("list", out var list) || list.GetArrayLength() == 0)
+                {
+                    _logger.LogDebug("Bybit: no spot ticker for {Symbol}", symbol);
                     return null;
                 }
 
@@ -40,8 +52,8 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
                 {
                     Exchange = "Bybit",
                     Symbol = symbol,
-                    Price = decimal.Parse(ticker.GetProperty("lastPrice").GetString()!),
-                    Volume24h = decimal.Parse(ticker.GetProperty("turnover24h").GetString()!),
+                    Price = decimal.Parse(ticker.GetProperty("lastPrice").GetString()!, CultureInfo.InvariantCulture),
+                    Volume24h = decimal.Parse(ticker.GetProperty("turnover24h").GetString()!, CultureInfo.InvariantCulture),
                     Timestamp = DateTime.UtcNow
                 };
             }
