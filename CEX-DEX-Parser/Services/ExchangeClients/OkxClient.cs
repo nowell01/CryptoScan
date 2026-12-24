@@ -30,7 +30,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
                 var data = root.GetProperty("data");
                 if (data.GetArrayLength() == 0)
                 {
-                    _logger.LogWarning("OKX: empty data array for {Symbol}", symbol);
+                    _logger.LogDebug("OKX: empty data array for {Symbol}", symbol);
                     return null;
                 }
 

@@ -87,9 +87,13 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
                     var name = universe[i].GetProperty("name").GetString();
                     if (string.IsNullOrEmpty(name)) continue;
 
+                    // Delisted markets stay in the list with a frozen price: skip them
+                    if (universe[i].TryGetProperty("isDelisted", out var delisted) && delisted.ValueKind == JsonValueKind.True)
+                        continue;
+
                     var ctx = ctxs[i];
-                    // midPx can be null on illiquid markets -> fall back to markPx
-                    var px = ReadDecimal(ctx, "midPx") ?? ReadDecimal(ctx, "markPx");
+                    // No mid price means one side of the book is empty, so nobody can trade at this price
+                    var px = ReadDecimal(ctx, "midPx");
                     if (px is not > 0) continue;
 
                     result[name] = (px.Value, ReadDecimal(ctx, "dayNtlVlm") ?? 0);

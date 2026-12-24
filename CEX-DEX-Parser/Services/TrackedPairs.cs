@@ -7,9 +7,9 @@
         {
             "BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "SUI/USDT",
             "DOGE/USDT", "ADA/USDT", "LTC/USDT", "AVAX/USDT", "GRAM/USDT",
-            "AAVE/USDT", "APEX/USDT", "ARB/USDT", "BNB/USDT", "STRK/USDT",
+            "AAVE/USDT", "ARB/USDT", "BNB/USDT", "STRK/USDT", "HYPE/USDT",
             "TRX/USDT", "PEPE/USDT", "LINK/USDT", "TRUMP/USDT", "SHIB/USDT",
-            "XLM/USDT"
+            "XLM/USDT", "NEAR/USDT", "ZEC/USDT", "XAUT/USDT"
         };
     }
 }

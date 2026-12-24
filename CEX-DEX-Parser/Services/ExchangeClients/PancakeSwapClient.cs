@@ -55,7 +55,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
             var asset = symbol.Split('/')[0].ToUpperInvariant();
             if (!Tokens.TryGetValue(asset, out var token))
             {
-                _logger.LogWarning("PancakeSwap: no BSC token mapped for {Asset}", asset);
+                _logger.LogDebug("PancakeSwap: no BSC token mapped for {Asset}", asset);
                 return null;
             }
 
