@@ -1,0 +1,95 @@
+{
+  // Watchdog watchlist: the 10 prospects marked "First 10 (Dec 20)".
+  // Read only when Watchdog:SeedWatchlist is true. Adding a line adds the pair on the next start;
+  // removing a line does NOT remove the pair (set pairs.is_active = false for that).
+  // Symbols checked against the Gate and MEXC public APIs on Dec 24, 2026.
+  // Unitas (UP) has no USDT pair on MEXC, so it is watched on Gate only.
+  "Watchdog": {
+    "DefaultTarget": {
+      "MaxSpreadBps": 150,
+      "SpreadOrderSizeUsd": 1000,
+      "DepthBandPct": 2,
+      "MinDepthUsdPerSide": 5000,
+      "MinUptimePct": 90
+    },
+    "Watchlist": [
+      {
+        "Symbol": "ACU",
+        "Name": "Acurast",
+        "Venues": {
+          "gate": "ACU_USDT",
+          "mexc": "ACUUSDT"
+        }
+      },
+      {
+        "Symbol": "CP",
+        "Name": "Cluster Protocol",
+        "Venues": {
+          "gate": "CP_USDT",
+          "mexc": "CPUSDT"
+        }
+      },
+      {
+        "Symbol": "CTR",
+        "Name": "Citrea",
+        "Venues": {
+          "gate": "CTR_USDT",
+          "mexc": "CTRUSDT"
+        }
+      },
+      {
+        "Symbol": "DOS",
+        "Name": "DAPPOS",
+        "Venues": {
+          "gate": "DOS_USDT",
+          "mexc": "DOSUSDT"
+        }
+      },
+      {
+        "Symbol": "FOLD",
+        "Name": "The Interfold",
+        "Venues": {
+          "gate": "FOLD_USDT",
+          "mexc": "FOLDUSDT"
+        }
+      },
+      {
+        "Symbol": "INX",
+        "Name": "Infinex",
+        "Venues": {
+          "gate": "INX_USDT",
+          "mexc": "INXUSDT"
+        }
+      },
+      {
+        "Symbol": "RITUAL",
+        "Name": "Ritual",
+        "Venues": {
+          "gate": "RITUAL_USDT",
+          "mexc": "RITUALUSDT"
+        }
+      },
+      {
+        "Symbol": "UP",
+        "Name": "Unitas",
+        "Venues": { "gate": "UP_USDT" }
+      },
+      {
+        "Symbol": "XTEN",
+        "Name": "Extended",
+        "Venues": {
+          "gate": "XTEN_USDT",
+          "mexc": "XTENUSDT"
+        }
+      },
+      {
+        "Symbol": "ZEST",
+        "Name": "Zest Protocol",
+        "Venues": {
+          "gate": "ZEST_USDT",
+          "mexc": "ZESTUSDT"
+        }
+      }
+    ]
+  }
+}
