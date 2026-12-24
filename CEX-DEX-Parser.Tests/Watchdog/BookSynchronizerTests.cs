@@ -64,4 +64,17 @@ public class BookSynchronizerTests
 
         Assert.Null(s.Book.BestBid);
     }
+
+    [Fact]
+    public void GapDelta_IsKept_SoALaggingSnapshotIsRejected_ThenRecovers()
+    {
+        var s = new BookSynchronizer();
+        s.OnSnapshot(Snap(460));
+
+        Assert.Equal(SyncResult.Gap, s.OnDelta(D(464, 464)));
+        Assert.Equal(SyncResult.SnapshotTooOld, s.OnSnapshot(Snap(460)));
+        s.OnDelta(D(465, 465));
+        Assert.Equal(SyncResult.Synced, s.OnSnapshot(Snap(463)));
+        Assert.Equal(465, s.Book.LastUpdateId);
+    }
 }

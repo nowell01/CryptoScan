@@ -2,26 +2,32 @@
 using CEX_DEX_Parser.Services.Watchlist;
 using CEX_DEX_Parser.Watchdog.Books;
 using CEX_DEX_Parser.Watchdog.Feeds;
+using System.Diagnostics;
 
 namespace CEX_DEX_Parser.Watchdog.Collectors;
 
 public sealed class BookCollector(IDepthFeed feed, WatchedPair pair, BookRegistry registry, ILogger logger)
 {
     private const int MaxResyncsWithoutProgress = 10;
+    private static readonly TimeSpan InitialBackoff = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan HealthyAfter = TimeSpan.FromMinutes(1);
 
     public async Task RunAsync(CancellationToken ct)
     {
-        var backoff = TimeSpan.FromSeconds(1);
+        var backoff = InitialBackoff;
         while (!ct.IsCancellationRequested)
         {
+            var started = Stopwatch.GetTimestamp();
             try
             {
-                await RunConnectionAsync(ct);
-                backoff = TimeSpan.FromSeconds(1);
+                await RunConnectionAsync(ct);   // only ever exits by throwing
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
+                // The last connection was healthy, so this is a new outage, not a continuing one.
+                if (Stopwatch.GetElapsedTime(started) >= HealthyAfter) backoff = InitialBackoff;
+
                 logger.LogWarning(ex, "{Venue} {Symbol}: connection lost, retrying in {Delay}s",
                     pair.VenueCode, pair.VenueSymbol, backoff.TotalSeconds);
                 registry.RecordResync(pair.PairId);
