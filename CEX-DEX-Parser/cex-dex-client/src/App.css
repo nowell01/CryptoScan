@@ -113,7 +113,68 @@
   box-shadow: 0 0 16px var(--border-glow);
 }
 
+.ai-icon-btn,
+.ai-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  color: var(--gray-mid);
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+}
+
+.ai-icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.ai-icon-btn:hover:not(:disabled) {
+  border-color: var(--spread-high);
+  color: var(--spread-high);
+}
+
+.ai-collapse {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.ai-collapse:hover {
+  color: var(--white);
+  background: var(--bg-card-2);
+}
+
+.ai-icon-btn svg,
+.ai-collapse svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ai-collapse svg {
+  transition: transform var(--transition);
+}
+
+.ai-summary.is-collapsed .ai-collapse svg {
+  transform: rotate(-90deg);
+}
+
+.ai-summary.is-collapsed {
+  padding-bottom: 14px;
+}
+
+.ai-icon-btn:focus-visible,
+.ai-collapse:focus-visible {
+  outline: 2px solid var(--magenta);
+  outline-offset: 2px;
+}
+
 .ai-generate:disabled,
+.ai-icon-btn:disabled,
 .ai-range__btn:disabled {
   cursor: default;
   opacity: 0.5;

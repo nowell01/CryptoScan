@@ -6,17 +6,26 @@ function formatTime(date) {
   return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-export default function Header({ connected, lastUpdated, refreshing, onRefresh }) {
+export default function Header({ connected, lastUpdated, refreshing, onRefresh, onHome }) {
+  const brand = (
+    <>
+      <span className="header-logo">
+        <span className="logo-crypto">Crypto</span>
+        <span className="logo-scan">Scan</span>
+      </span>
+      <span className="header-tagline">Arbitrage Dashboard</span>
+    </>
+  );
+
   return (
     <header className="header">
-      <div className="header-brand">
-        <span className="header-logo">
-          <span className="logo-cex">CEX</span>
-          <span className="logo-sep">·</span>
-          <span className="logo-dex">DEX</span>
-        </span>
-        <span className="header-tagline">Arbitrage Dashboard</span>
-      </div>
+      {onHome ? (
+        <button type="button" className="header-brand header-brand--link" onClick={onHome} aria-label="Home" title="Back to home">
+          {brand}
+        </button>
+      ) : (
+        <div className="header-brand">{brand}</div>
+      )}
 
       <div className="header-meta">
         <div className="header-updated">
