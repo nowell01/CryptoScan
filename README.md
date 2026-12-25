@@ -1,416 +1,478 @@
-# CryptoScan
+<div align="center">
 
-**CryptoScan** is a full-stack, real-time crypto arbitrage monitoring platform. It tracks price spreads across **5 centralized** and **2 decentralized exchanges**, detects arbitrage opportunities, stores price and alert history in **PostgreSQL**, generates **AI-written alert summaries**, and delivers live alerts through a React dashboard and a Telegram bot.
+# 📡 CryptoScan
 
-**Live app:** https://cryptoscan.tech  
-**Backend API:** https://api.cryptoscan.tech
+### Real-time CEX ↔ DEX arbitrage monitoring and token liquidity watchdog
 
----
+Live spreads across **7 exchanges** · Instant alerts over **WebSockets & Telegram** · **AI-written** market summaries · Order-book **KPI monitoring**
 
-## Overview
+<br/>
 
-CryptoScan refreshes prices for 21 trading pairs across 7 exchanges every **30 seconds** and serves them to the dashboard from an in-memory cache. Every **5 minutes** it saves a snapshot to PostgreSQL and checks for arbitrage; an alert fires whenever a spread reaches 3%. Alerts are pushed to the React frontend in real time over a SignalR WebSocket and sent to all Telegram subscribers. An LLM (via Groq) turns recent alert data into short, plain-language insights.
+[![Live App](https://img.shields.io/badge/Live_App-cryptoscan.tech-9B30FF?style=for-the-badge&logo=vercel&logoColor=white)](https://cryptoscan.tech)
+[![API](https://img.shields.io/badge/API-api.cryptoscan.tech-E040FB?style=for-the-badge&logo=microsoftazure&logoColor=white)](https://api.cryptoscan.tech/health/live)
+[![Telegram Bot](https://img.shields.io/badge/Alerts-Telegram_Bot-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/Ggrizzlybot?start=1)
 
-```
-Exchanges ─► PriceMonitorService (every 30 s)
-                    │
-                    ├─► PriceCache (in memory) ─► GET /api/prices (~20–50 ms)
-                    │
-                    └─ every 5 min ─┬─► IPriceHistoryStore ─► PostgreSQL (price_snapshots, exchange_prices)
-                                    ▼
-                          ArbitrageDetector (spread ≥ 3%)
-                                    │
-                                    ▼
-                               AlertService
-                    ┌───────────────┼───────────────┐
-                    ▼               ▼               ▼
-               SignalR Hub   TelegramNotifier  IAlertLogStore ─► PostgreSQL (alert_logs)
-               (dashboard)   (all subscribers)        │
-                                                      ▼
-                                       AlertInsightsService ─► Groq LLM ─► AI summary
+![.NET](https://img.shields.io/badge/.NET_10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
+![ASP.NET Core](https://img.shields.io/badge/ASP.NET_Core-512BD4?style=flat-square&logo=dotnet&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL_18-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![React](https://img.shields.io/badge/React_18-20232A?style=flat-square&logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white)
+![SignalR](https://img.shields.io/badge/SignalR-WebSockets-0078D4?style=flat-square)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Azure](https://img.shields.io/badge/Azure_Container_Apps-0078D4?style=flat-square&logo=microsoftazure&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
+![License](https://img.shields.io/badge/License-Proprietary-555555?style=flat-square)
 
-RetentionService (daily) ─► deletes price snapshots older than 90 days
-```
+<br/>
 
-### Deployment architecture
+[Overview](#-overview) •
+[Features](#-key-features) •
+[Architecture](#-architecture) •
+[Tech Stack](#-tech-stack) •
+[API](#-api-reference) •
+[Getting Started](#-getting-started) •
+[Deployment](#-deployment) •
+[Roadmap](#-roadmap) •
+[Contact](#-contact)
 
-```
-GitHub (push to main)
-        │
-        ▼
-GitHub Actions ─► docker build ─► Azure Container Registry
-                                          │
-                                          ▼
-                          Azure Container Apps (CryptoScan API, Linux)
-                          health probes: /health/live, /health/ready
-                                          │
-                                          ▼
-                     Azure Database for PostgreSQL – Flexible Server
-
-Vercel (CryptoScan frontend, cryptoscan.tech) ─► REST + SignalR (WebSockets) ─► CryptoScan API
-```
+</div>
 
 ---
 
-## Tech Stack
+## 🔭 Overview
 
-### Backend — `CEX-DEX-Parser/` (CryptoScan API)
+**CryptoScan** is a full-stack, production-deployed platform that watches crypto markets in real time. It has two parts:
+
+| | Module | What it does |
+|---|---|---|
+| ⚡ | **Arbitrage Scanner** | Compares prices for **24 trading pairs** across **5 centralized** and **2 decentralized** exchanges every **30 seconds**, flags spreads of **3% or more**, and pushes alerts to the dashboard and Telegram. |
+| 🛡️ | **Liquidity Watchdog** | Streams live **order books** (Gate, MEXC) for a watchlist of tokens, samples spread and depth **every second**, scores them against per-pair **KPI targets**, opens/closes **breaches**, and produces **weekly HTML reports** with an AI-written summary. |
+
+Price and alert history live in **PostgreSQL**. An LLM (Groq, OpenAI-compatible API) turns raw alert data into short, plain-language insights.
+
+> [!NOTE]
+> AI summaries and alerts are informational only and are **not trading advice**.
+
+---
+
+## ✨ Key Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### ⚡ Real-time price monitoring
+- 7 exchanges polled in parallel every **30 s** into an in-memory `PriceCache`
+- `GET /api/prices` answers in **~20–50 ms** (was 2–9 s)
+- **Fault isolation:** each exchange call is wrapped in `SafeGet`, so one failing exchange never drops a symbol or a cycle
+- Invalid prices (null, zero, negative) are ignored before spreads are computed
+
+</td>
+<td width="50%" valign="top">
+
+#### 🎯 Arbitrage detection
+- Alert fires when a pair's spread reaches **3%**
+- Spread % measured against the lowest valid price, min. 2 exchanges
+- Snapshot + alert check every **5 minutes**
+- Each alert records low/high exchange, prices and spread %
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### 🥞 Verified DEX prices
+- PancakeSwap quotes at a realistic **$500** trade size with pinned BEP-20 contracts
+- **Round-trip check:** < 97% returned → rejected
+- **Price-impact check:** > 1% impact on either leg → rejected
+- Rejected prices are logged as `UNTRUSTED` with the reason
+
+</td>
+<td valign="top">
+
+#### 🤖 AI alert summaries
+- Aggregated alert digests (not raw rows) sent to an LLM via Groq
+- Headline, activity level, per-pair highlights and warnings
+- Cached and rate-limited per IP to stay within free-tier limits
+- Default model: `openai/gpt-oss-120b`
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### 🛡️ Liquidity Watchdog
+- WebSocket order-book feeds for **Gate** and **MEXC** (protobuf), with snapshot + diff resync
+- Per-second samples of spread at a target order size and depth within a ±% band
+- **Breach rules:** opens after 10 failing minutes, closes after 3 healthy ones
+- Private Telegram alerts and **weekly HTML KPI reports** (coverage, uptime, worst hours)
+
+</td>
+<td valign="top">
+
+#### 📲 Telegram notifications
+- Subscribe by sending `/start` to the bot
+- Webhook registered automatically on startup with a secret token
+- Duplicate `/start` ignored atomically (`INSERT … ON CONFLICT DO NOTHING`)
+- Broadcast to all subscribers with a per-symbol **4-minute cooldown**
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### 🖥️ Live dashboard
+- Homepage pitching the Liquidity Watchdog to token teams, with contacts to request a pilot
+- Alerts streamed over **SignalR WebSockets** (negotiation skipped)
+- Highest/lowest exchange highlighted per pair; micro-priced tokens (SHIB, PEPE) formatted correctly
+- AI Summary panel with time ranges (1H–14D), clear and collapse
+- Responsive on mobile and desktop
+
+</td>
+<td valign="top">
+
+#### 🔐 Security & reliability
+- Security headers + HSTS on every API response, RFC 7807 errors (no stack traces)
+- Strict CSP and security headers on the frontend (`vercel.json`)
+- Per-IP rate limits: API, LLM and webhook buckets
+- Admin-key protected Watchdog endpoints
+- Liveness/readiness health checks, daily data retention job
+
+</td>
+</tr>
+</table>
+
+---
+
+## 🏗️ Architecture
+
+### Data flow
+
+```mermaid
+flowchart LR
+    subgraph EX["🌐 Exchanges"]
+        CEX["Binance · Coinbase · KuCoin<br/>Bybit · OKX"]
+        DEX["PancakeSwap · Hyperliquid"]
+    end
+
+    EX --> PMS["PriceMonitorService<br/><i>every 30 s</i>"]
+    PMS --> CACHE["PriceCache<br/>(in memory)"]
+    CACHE --> API["GET /api/prices<br/>~20–50 ms"]
+
+    PMS -- "every 5 min" --> HIST["IPriceHistoryStore"]
+    PMS -- "every 5 min" --> DET["ArbitrageDetector<br/>spread ≥ 3%"]
+    DET --> ALS["AlertService"]
+
+    ALS --> HUB["SignalR Hub<br/>/hubs/alerts"]
+    ALS --> TG["TelegramNotifier"]
+    ALS --> LOG["IAlertLogStore"]
+
+    HIST --> DB[("PostgreSQL")]
+    LOG --> DB
+    DB --> AI["AlertInsightsService"]
+    AI --> LLM["🤖 Groq LLM"]
+
+    HUB --> UI["React Dashboard"]
+    API --> UI
+```
+
+### Liquidity Watchdog
+
+```mermaid
+flowchart LR
+    GATE["Gate WS"] --> COL
+    MEXC["MEXC WS<br/>(protobuf)"] --> COL
+    COL["OrderBookCollectorService<br/>snapshot + diff sync"] --> REG["BookRegistry"]
+    REG --> SAM["MinuteSamplerService<br/><i>1 sample / s</i>"]
+    SAM --> MIN[("watchdog_minutes")]
+    MIN --> BR["BreachAlertService<br/>10 min fail → open<br/>3 min ok → close"]
+    BR --> BRDB[("watchdog_breaches")]
+    BR --> PTG["🔒 Private Telegram chat"]
+    MIN --> REP["WeeklyReportWorker<br/>KPI + AI summary"]
+    REP --> PTG
+```
+
+### Deployment
+
+```mermaid
+flowchart LR
+    GH["GitHub<br/>push to main"] --> GA["GitHub Actions<br/>restore · test · build · scan"]
+    GA --> ACR["Azure Container<br/>Registry"]
+    ACR --> ACA["Azure Container Apps<br/>CryptoScan API (Linux)<br/>/health/live · /health/ready"]
+    ACA --> PG[("Azure Database for<br/>PostgreSQL Flexible Server")]
+    VC["Vercel<br/>cryptoscan.tech"] -- "REST + SignalR" --> ACA
+```
+
+---
+
+## 🧰 Tech Stack
+
+<details open>
+<summary><b>Backend</b> — <code>CEX-DEX-Parser/</code></summary>
+<br/>
+
 | Layer | Technology |
 |-------|-----------|
 | Runtime | .NET 10 (LTS) / ASP.NET Core |
 | Database | PostgreSQL 18 (local) / Azure Database for PostgreSQL Flexible Server (production) |
 | ORM / Migrations | Entity Framework Core 10 + Npgsql, snake_case naming (`EFCore.NamingConventions`) |
 | Real-time | SignalR (`AlertHub`), WebSockets only |
-| Background work | `BackgroundService` (`PriceMonitorService`, `RetentionService`) |
+| Background work | `BackgroundService`: price monitor, retention, order-book collectors, minute sampler, breach alerts, weekly reports |
+| Market data | Exchange REST APIs, Gate & MEXC WebSocket depth feeds (MEXC via protobuf / `Grpc.Tools`) |
+| Resilience | `Microsoft.Extensions.Http.Resilience`, per-IP rate limiting |
 | Caching | `PriceCache` (prices), `IMemoryCache` (AI summaries) |
-| AI | Groq API (LLM alert summaries) via `AlertInsightsService` |
+| AI | Groq (OpenAI-compatible `ILlmClient`) |
 | Notifications | Telegram Bot API (`Telegram.Bot`) |
-| Health checks | ASP.NET Core health checks (liveness + Postgres readiness) |
+| API docs | Swagger (`Swashbuckle.AspNetCore`, Development only) |
 | Testing | xUnit (`CEX-DEX-Parser.Tests/`) |
-| Containerization | Docker (Linux image) |
-| Hosting | Azure Container Apps, images in Azure Container Registry |
-| CI/CD | GitHub Actions (build and deploy on push to `main`) |
+| Containerization | Docker (Linux image), `docker-compose.yml` for local setup |
+| Hosting | Azure Container Apps + Azure Container Registry |
+| CI/CD | GitHub Actions (PR checks + deploy on push to `main`) |
 
-### Frontend — `cex-dex-client/` (CryptoScan dashboard)
+</details>
+
+<details open>
+<summary><b>Frontend</b> — <code>CEX-DEX-Parser/cex-dex-client/</code></summary>
+<br/>
+
 | Layer | Technology |
 |-------|-----------|
-| Framework | React + Vite |
+| Framework | React 18 + Vite 5 |
 | Real-time | `@microsoft/signalr` (WebSockets, negotiation skipped) |
-| Styling | CSS / Tailwind |
-| Hosting | Vercel, custom domain `cryptoscan.tech` |
+| Icons | `react-icons` |
+| Styling | Plain CSS with design tokens (CSS custom properties) |
+| Hosting | Vercel, custom domain `cryptoscan.tech`, strict CSP |
+
+</details>
 
 ---
 
-## Exchanges
+## 🏦 Exchanges
 
 | Exchange | Type | Price source | 24h volume |
-|----------|------|--------------|------------|
-| Binance | CEX | REST API | quote volume (USDT) |
-| Coinbase | CEX | Exchange API `/products/{id}/ticker` (USDT market, USD fallback) | base volume × price |
-| KuCoin | CEX | `/api/v1/market/stats` | `volValue` (USDT) |
-| Bybit | CEX | `/v5/market/tickers` | `turnover24h` (USDT) |
-| OKX | CEX | REST API | quote volume (USDT) |
-| PancakeSwap | DEX (BSC) | PancakeSwap Unified Swap API (`/v1/quote`) | DexScreener (sum of PancakeSwap pairs) |
-| Hyperliquid | DEX (perps) | Info API `metaAndAssetCtxs` | `dayNtlVlm` (USD notional) |
+|----------|:----:|--------------|------------|
+| Binance | `CEX` | REST API | quote volume (USDT) |
+| Coinbase | `CEX` | Exchange API `/products/{id}/ticker` (USDT market, USD fallback) | base volume × price |
+| KuCoin | `CEX` | `/api/v1/market/stats` | `volValue` (USDT) |
+| Bybit | `CEX` | `/v5/market/tickers` | `turnover24h` (USDT) |
+| OKX | `CEX` | REST API | quote volume (USDT) |
+| PancakeSwap | `DEX` · BSC | PancakeSwap Unified Swap API (`/v1/quote`) | DexScreener (sum of PancakeSwap pairs) |
+| Hyperliquid | `DEX` · perps | Info API `metaAndAssetCtxs` | `dayNtlVlm` (USD notional) |
 
----
+**Watchdog order-book venues:** Gate, MEXC.
 
-## Monitored Trading Pairs
+### 📈 Monitored pairs (24)
 
-CryptoScan tracks 21 pairs, defined once in `TrackedPairs`:
+Defined once in `TrackedPairs`:
 
-`BTC/USDT` `ETH/USDT` `SOL/USDT` `XRP/USDT` `SUI/USDT` `DOGE/USDT` `ADA/USDT` `LTC/USDT` `AVAX/USDT` `GRAM/USDT` `AAVE/USDT` `APEX/USDT` `ARB/USDT` `BNB/USDT` `STRK/USDT` `TRX/USDT` `PEPE/USDT` `LINK/USDT` `TRUMP/USDT` `SHIB/USDT` `XLM/USDT`
+`BTC` `ETH` `SOL` `XRP` `SUI` `DOGE` `ADA` `LTC` `AVAX` `GRAM` `AAVE` `ARB` `BNB` `STRK` `HYPE` `TRX` `PEPE` `LINK` `TRUMP` `SHIB` `XLM` `NEAR` `ZEC` `ENA` — all quoted in **USDT**.
 
 Not every pair is listed on every exchange; a pair is compared across whichever exchanges return a valid price.
 
 ---
 
-## Key Features
+## 🔌 API Reference
 
-### Real-Time Price Monitoring
-- `PriceMonitorService` refreshes all 7 exchanges every **30 seconds** and stores the result in `PriceCache`
-- `GET /api/prices` is served from memory (no exchange calls per request): about **20–50 ms** instead of 2–9 s
-- Exchange APIs are called in parallel (`IHttpClientFactory`, `Task.WhenAll`) and normalized into one data model
-- **Fault isolation:** each exchange call is wrapped in `SafeGet`, so one failing exchange never drops a symbol or the whole cycle
-- `PriceComparisonCalculator` ignores missing and non-positive prices before computing spreads
-- Snapshots are persisted to PostgreSQL every **5 minutes** (one `price_snapshots` row per symbol, one `exchange_prices` row per exchange)
+| Method | Endpoint | Description |
+|:------:|----------|-------------|
+| `GET` | `/api/prices` | Current prices across all exchanges (cached, refreshed every 30 s; `X-Prices-Updated` header) |
+| `GET` | `/api/prices/{symbol}` | Prices for one symbol |
+| `GET` | `/api/alerts/history` | Historical arbitrage alerts |
+| `GET` | `/api/insights/summary?hours={n}` | AI-generated summary of recent alerts |
+| `GET` | `/api/watchlist` | Watched pairs and their KPI targets |
+| `POST` | `/api/telegram/webhook` | Telegram bot webhook (secret-token protected) |
+| `GET` | `/api/watchdog/health` 🔑 | Collector health: per-pair data over the last hour |
+| `GET` | `/api/watchdog/pairs/{pairId}/summary` 🔑 | KPI summary and breaches for a watched pair |
+| `GET` / `POST` | `/api/watchdog/tokens/{tokenId}/report` 🔑 | Weekly report preview (`GET`) or send to the private chat (`POST`) |
+| `GET` | `/health/live` | Liveness probe |
+| `GET` | `/health/ready` | Readiness probe (PostgreSQL) |
+| `WS` | `/hubs/alerts` | SignalR hub, real-time alert stream |
 
-### Arbitrage Detection
-- `ArbitrageDetector` fires an alert when a symbol's spread reaches **3%**
-- Spread % is measured against the lowest valid price; at least two exchanges are required
-- Each alert records low/high exchange, low/high price, and spread %
-
-### PancakeSwap Price Verification
-DEX prices are checked before they can trigger an alert:
-- Prices come from the **PancakeSwap quote API** at a realistic **$500** trade size, using pinned BEP-20 contract addresses
-- **Round-trip check:** buy $500 of the token, quote selling it back; less than 97% returned → price rejected
-- **Price impact check:** more than 1% market impact (excluding pool fees) on either leg → price rejected
-- Reported price is the midpoint of the buy and sell prices; token decimals are read from the quote response
-- Rejected prices are logged as `UNTRUSTED` with the reason; tokens without a route (HTTP 404) are skipped
-- Tokens with no official BSC liquidity (SUI, APEX, STRK, TRUMP, XLM) are not mapped
-
-### AI Alert Summaries (Groq)
-- `AlertInsightsService` sends **aggregated** recent alert data (not raw rows) to a Groq-hosted LLM
-- Returns a short, plain-language summary: which pairs and exchanges are producing spreads, how often, and notable patterns
-- Results are cached with `IMemoryCache` and rate-limited (2 requests/minute) to stay within Groq free-tier limits
-- Model: `openai/gpt-oss-120b`
-- Summaries are informational only, not trading advice
-
-### Live Dashboard (React)
-- Connects to `/hubs/alerts` over a **WebSocket** (SignalR negotiation skipped) for instant alert delivery
-- Live price comparisons per symbol with highest/lowest exchange highlighted
-- Adaptive price formatting, so micro-priced tokens (SHIB, PEPE) display correctly
-- Real-time alerts panel, alert history panel, and AI insights
-- Auto-refreshes price data every 30 seconds
-- Fully responsive — mobile and desktop
-- Served at **cryptoscan.tech**
-
-### Telegram Bot Notifications
-- Users subscribe by sending `/start` to the CryptoScan bot
-- `TelegramWebhookRegistrar` registers the webhook automatically on startup (with a secret token) when `Telegram:WebhookUrl` is configured; local runs without it never overwrite the live webhook
-- Chat IDs stored in PostgreSQL (`telegram_subscribers`) via `/api/telegram/webhook`
-- Duplicate `/start` messages are ignored atomically (`INSERT … ON CONFLICT DO NOTHING`)
-- Every alert is broadcast to **all subscribers**, with a per-symbol **4-minute cooldown**
-
-### Alert History
-- All fired alerts stored in PostgreSQL (`alert_logs`), indexed by time and by symbol + time
-- Accessible via `GET /api/alerts/history`
-
-### Data Retention
-- `RetentionService` runs daily and deletes price snapshots older than **90 days** (configurable)
-- Uses a single `ExecuteDeleteAsync` statement; child `exchange_prices` rows are removed by `ON DELETE CASCADE`
-- Indexed on `captured_at`, so the delete takes milliseconds
-
-### Health Checks
-- `GET /health/live` — process is responding (Container Apps liveness probe)
-- `GET /health/ready` — PostgreSQL is reachable (readiness probe)
+🔑 = requires the `X-Admin-Key` header.
 
 ---
 
-## Data Layer
-
-CryptoScan storage moved from JSON flat files to **PostgreSQL with EF Core migrations** (in production since November 2026).
+## 🗄️ Data Layer
 
 | Table | Contents |
 |-------|----------|
 | `price_snapshots` | One row per symbol per saved scan: spread, spread %, highest/lowest exchange, captured time |
-| `exchange_prices` | Per-exchange price and 24h volume for each snapshot (FK → `price_snapshots`, cascade delete) |
+| `exchange_prices` | Per-exchange price and 24h volume per snapshot (FK → `price_snapshots`, cascade delete) |
 | `alert_logs` | Fired arbitrage alerts |
 | `telegram_subscribers` | Telegram chat IDs |
-| `__EFMigrationsHistory` | Applied migrations (managed by EF Core) |
+| `venues` · `tokens` · `pairs` · `kpi_targets` | Watchdog watchlist and per-pair KPI targets |
+| `watchdog_minutes` | One row per watched pair per minute (samples, spread/depth within target) |
+| `watchdog_breaches` | Opened/closed KPI breaches |
+| `watchdog_reports` | Weekly report state (created/sent) |
 
-**Design notes**
-- **Storage abstraction:** services depend on `IPriceHistoryStore`, `IAlertLogStore`, and `IChatIdStore` (`Services/Storage/`), not on the database directly.
-- **Singleton-safe data access:** stores use `IDbContextFactory<AppDbContext>`, creating a short-lived context per operation, so they work inside singletons and background services.
-- **Exact prices:** decimals map to unbounded `numeric`, so micro-priced tokens (PEPE, SHIB) and BTC are stored without rounding.
-- **UTC everywhere:** all timestamps are normalised to UTC (`timestamp with time zone`).
-- **Migrations applied on startup** with `Database.MigrateAsync()` (single-replica deployment).
-- **Retention:** price history is kept for 90 days; alerts are kept indefinitely.
+<details>
+<summary><b>Design notes</b></summary>
+<br/>
 
----
+- **Storage abstraction:** services depend on `IPriceHistoryStore`, `IAlertLogStore`, `IChatIdStore` and `IWatchlistStore`, not on the database directly.
+- **Singleton-safe data access:** stores use `IDbContextFactory<AppDbContext>` with a short-lived context per operation, so they work inside singletons and background services.
+- **Exact prices:** decimals map to unbounded `numeric`, so PEPE, SHIB and BTC are stored without rounding.
+- **UTC everywhere:** timestamps are normalised to UTC (`timestamp with time zone`).
+- **Migrations on startup** with `Database.MigrateAsync()` (single-replica deployment).
+- **Retention:** price history kept for 90 days; alerts kept indefinitely.
 
-## Project Structure
-
-```
-CryptoScan/
-├── CEX-DEX-Parser/                       # CryptoScan API (.NET 10)
-│   ├── Controllers/
-│   │   ├── AlertsController.cs           # GET /api/alerts/history, AI insights
-│   │   ├── PricesController.cs           # GET /api/prices, /api/prices/{symbol} (served from PriceCache)
-│   │   └── TelegramWebhookController.cs  # POST /api/telegram/webhook
-│   ├── Data/
-│   │   ├── AppDbContext.cs               # EF Core context + table configuration
-│   │   ├── DesignTimeDbContextFactory.cs # Used by `dotnet ef`
-│   │   └── Entities/                     # PriceSnapshot, ExchangePriceRow, TelegramSubscriber
-│   ├── Migrations/                       # EF Core migrations
-│   ├── DTOs/
-│   ├── Hubs/
-│   │   └── AlertHub.cs                   # SignalR hub
-│   ├── Mappers/
-│   │   └── PriceComparisonMapper.cs      # Model → DTO
-│   ├── Metadata/
-│   ├── Models/
-│   │   ├── AlertLog.cs
-│   │   ├── ExchangePrice.cs
-│   │   └── PriceComparison.cs
-│   ├── Services/
-│   │   ├── Storage/                      # IChatIdStore, IAlertLogStore, IPriceHistoryStore + Postgres implementations
-│   │   ├── AlertInsightsService.cs       # Groq LLM alert summaries
-│   │   ├── AlertService.cs               # Log + broadcast + Telegram
-│   │   ├── ArbitrageDetector.cs          # Alert threshold logic
-│   │   ├── ExchangeService.cs            # Calls all exchange clients (SafeGet)
-│   │   ├── PriceComparisonCalculator.cs  # Spread / spread % calculation
-│   │   ├── PriceCache.cs                 # In-memory latest prices
-│   │   ├── PriceMonitorService.cs        # BackgroundService: 30 s refresh, 5 min history + alerts
-│   │   ├── RetentionService.cs           # BackgroundService: daily cleanup of old snapshots
-│   │   ├── PostgresHealthCheck.cs        # Readiness check
-│   │   ├── TelegramNotifier.cs           # Broadcast to all subscribers
-│   │   ├── TelegramWebhookRegistrar.cs   # Registers the Telegram webhook on startup
-│   │   ├── TrackedPairs.cs               # The 21 monitored pairs
-│   │   └── *Client.cs                    # Binance, Bybit, Coinbase, KuCoin, OKX, PancakeSwap, Hyperliquid
-│   ├── Dockerfile                        # Linux container image for the API
-│   ├── Program.cs
-│   └── cex-dex-client/                   # CryptoScan dashboard (React + Vite)
-│       ├── src/
-│       │   ├── services/api.js           # REST fetch helpers + API base URL
-│       │   ├── services/signalr.js       # SignalR connection factory
-│       │   └── components/
-│       └── vite.config.js
-├── CEX-DEX-Parser.Tests/                 # xUnit tests
-├── .config/dotnet-tools.json             # Pinned dotnet-ef version
-└── .github/workflows/                    # GitHub Actions: build image → ACR → Container Apps
-```
+</details>
 
 ---
 
-## API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/prices` | Current prices across all exchanges (cached, refreshed every 30 s; `X-Prices-Updated` header) |
-| `GET` | `/api/prices/{symbol}` | Prices for a specific symbol |
-| `GET` | `/api/alerts/history` | Historical arbitrage alerts |
-| `GET` | `/api/alerts/insights` | AI-generated summary of recent alerts <!-- TODO: confirm route --> |
-| `POST` | `/api/telegram/webhook` | Telegram bot webhook (receives `/start`) |
-| `GET` | `/health/live` | Liveness check |
-| `GET` | `/health/ready` | Readiness check (PostgreSQL) |
-| `WS` | `/hubs/alerts` | SignalR hub — real-time alert stream |
-
----
-
-## Setup & Configuration
+## 🚀 Getting Started
 
 ### Prerequisites
-- .NET 10 SDK
-- PostgreSQL 18 (Homebrew, Postgres.app, or Docker)
-- Node.js 18+
-- Docker (to build and run the container image locally)
-- A Telegram bot token ([@BotFather](https://t.me/BotFather))
-- A Groq API key ([console.groq.com](https://console.groq.com))
 
-The EF Core CLI is pinned in the repo, so no global install is needed:
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [Node.js](https://nodejs.org/) 18+ (CI uses 24)
+- [Docker](https://www.docker.com/) (for the compose setup)
+- PostgreSQL 18 (only if not using Docker)
+- A Telegram bot token from [@BotFather](https://t.me/BotFather) *(optional)*
+- A Groq API key from [console.groq.com](https://console.groq.com) *(optional, for AI summaries)*
+
+### ⚡ Quick start (Docker Compose)
 
 ```bash
-dotnet tool restore
-```
-
-CryptoScan is developed on both macOS (Rider) and Windows (Visual Studio); the steps below work on either.
-
-### QuickStart
-```bash
+# 1. Set POSTGRES_PASSWORD (and optionally Telegram__BotToken, Llm__ApiKey) in a .env file at the repo root
+# 2. Start Postgres (host port 5433) + the API (port 8080, Swagger at /swagger)
 docker compose up --build
-npm run dev # from CEX-DEX-Parser/cex-dex-client
+
+# 3. Start the dashboard
+cd CEX-DEX-Parser/cex-dex-client
+npm install
+npm run dev            # http://localhost:3000
 ```
 
-**To shutdown**
+Shut down and remove the database volume:
+
 ```bash
 docker compose down -v
 ```
 
-### 1. Database
+> [!IMPORTANT]
+> Never set `Telegram__WebhookUrl` locally. Without it, local runs can't take over the production webhook.
+
+<details>
+<summary><b>🛠️ Manual setup (without Docker)</b></summary>
+
+#### 1. Database
 
 ```sql
 CREATE ROLE cryptoscan_app WITH LOGIN PASSWORD '<local-password>';
 CREATE DATABASE cryptoscan OWNER cryptoscan_app;
 ```
 
-### 2. Secrets (never commit these)
+#### 2. Secrets (never commit these)
 
 ```bash
 cd CEX-DEX-Parser
 dotnet user-secrets init
 dotnet user-secrets set "ConnectionStrings:Db" "Host=localhost;Port=5432;Database=cryptoscan;Username=cryptoscan_app;Password=<local-password>"
 dotnet user-secrets set "Telegram:BotToken" "<bot-token>"
-dotnet user-secrets set "Groq:ApiKey" "<groq-api-key>"
+dotnet user-secrets set "Llm:ApiKey" "<groq-api-key>"
 ```
 
-Do **not** set `Telegram:WebhookUrl` locally — without it, local runs never overwrite the production webhook.
+Non-secret settings (exchange URLs, LLM model, retention, CORS) stay in `appsettings.json`.
+`ExchangeApis:PancakeSwap` is the DexScreener client used for PancakeSwap **volume**; prices come from `https://swap.pancakeswap.com`.
 
-Non-secret settings stay in `appsettings.json`:
+#### 3. Migrations
 
-```json
-{
-  "ExchangeApis": {
-    "Binance": "https://api.binance.com",
-    "Coinbase": "https://api.exchange.coinbase.com",
-    "KuCoin": "https://api.kucoin.com",
-    "Bybit": "https://api.bybit.com",
-    "OKX": "https://www.okx.com",
-    "PancakeSwap": "https://api.dexscreener.com",
-    "Hyperliquid": "https://api.hyperliquid.xyz"
-  },
-  "Retention": {
-    "PriceHistoryDays": 90
-  }
-}
-```
-
-(`ExchangeApis:PancakeSwap` is the DexScreener client used for PancakeSwap volume; prices come from `https://swap.pancakeswap.com`.)
-
-### 3. Migrations
+The EF Core CLI is pinned in the repo:
 
 ```bash
-dotnet ef database update --project CEX-DEX-Parser   # creates all tables
+dotnet tool restore
+dotnet ef database update --project CEX-DEX-Parser
 ```
 
 Migrations also run automatically on app startup.
 
-### 4. Run
+#### 4. Run
 
 ```bash
-dotnet run --project CEX-DEX-Parser                  # CryptoScan API
-cd CEX-DEX-Parser/cex-dex-client && npm install && npm run dev   # CryptoScan dashboard
+dotnet run --project CEX-DEX-Parser                               # API
+cd CEX-DEX-Parser/cex-dex-client && npm install && npm run dev    # Dashboard
 ```
 
-The frontend runs on `http://localhost:3000` and connects to the API base URL defined in `src/services/api.js`.
+The frontend reads the API base URL from `VITE_API_BASE_URL` (default `https://api.cryptoscan.tech`, see `src/services/api.js`).
 
-### 5. Tests
+#### 5. Run the API image alone
+
+```bash
+docker build -f CEX-DEX-Parser/Dockerfile -t cryptoscan-api .
+docker run --rm -p 8080:8080 \
+  -e ConnectionStrings__Db="Host=host.docker.internal;Port=5432;Database=cryptoscan;Username=cryptoscan_app;Password=<local-password>" \
+  -e Telegram__BotToken="<bot-token>" \
+  -e Llm__ApiKey="<groq-api-key>" \
+  cryptoscan-api
+```
+
+</details>
+
+<details>
+<summary><b>🧬 Working with migrations</b></summary>
+
+```bash
+dotnet ef migrations add <Name> --project CEX-DEX-Parser          # after changing entities / AppDbContext
+dotnet ef migrations has-pending-model-changes --project CEX-DEX-Parser
+dotnet ef migrations script --project CEX-DEX-Parser              # review SQL before applying
+```
+
+Every model change needs a migration. The app refuses to start (`PendingModelChangesWarning`) if the model and migrations are out of sync. Applied migrations are never edited; fixes go in a new migration.
+
+</details>
+
+### 🧪 Tests
 
 ```bash
 dotnet test
 ```
 
-The test suite covers:
-- `PancakeSwapClient` — round-trip and price-impact rejection, missing routes, volume failures (fake HTTP, no network)
-- `PriceComparisonCalculator` — spread %, null/zero prices, micro-priced tokens, rounding
-- `ArbitrageDetector` — 3% boundary, single-exchange and empty-price cases
-- `PriceComparisonMapper` — DTO mapping
-
-### 6. (Optional) Run the API in Docker
-
-```bash
-cd CEX-DEX-Parser
-docker build -t cryptoscan-api .
-docker run --rm -p 8080:8080 \
-  -e ConnectionStrings__Db="Host=host.docker.internal;Port=5432;Database=cryptoscan;Username=cryptoscan_app;Password=<local-password>" \
-  -e Telegram__BotToken="<bot-token>" \
-  -e Groq__ApiKey="<groq-api-key>" \
-  cryptoscan-api
-```
-
-### Working with migrations
-
-```bash
-dotnet ef migrations add <Name> --project CEX-DEX-Parser   # after changing entities / AppDbContext
-dotnet ef migrations has-pending-model-changes --project CEX-DEX-Parser
-dotnet ef migrations script --project CEX-DEX-Parser       # review SQL before applying
-```
-
-Every model change needs a migration: the app refuses to start (`PendingModelChangesWarning`) if the model and migrations are out of sync. Applied migrations are never edited — fixes go in a new migration.
+| Area | Covered |
+|------|---------|
+| Exchanges | PancakeSwap round-trip / price-impact rejection, missing routes, volume failures (fake HTTP) |
+| Core | Spread calculation, 3% alert boundary, DTO mapping, symbol allowlist |
+| AI & Telegram | Insights service, notifier cooldown, webhook secret validation |
+| Security | API hardening headers and error responses |
+| Watchdog | Order book + sync, feed parsing, minute accumulator, KPI calculator, breach rules, weekly reports, watchlist store, KPI target validation |
+| Data | Migrations in sync with the model |
 
 ---
 
-## Deployment
+## ☁️ Deployment
 
 ### Backend — Azure Container Apps
 
-The CryptoScan API ships as a Linux Docker image and runs on **Azure Container Apps** (currently an express environment; moving to a standard environment is next on the roadmap).
+| Workflow | Trigger | Steps |
+|----------|---------|-------|
+| `pr-checks.yml` | Pull request → `main` | Backend: restore (fails on high/critical vulnerable packages) · build · test. Frontend: `npm ci` · build |
+| `deploy-api.yml` | Push to `main` (API paths) | Restore · test · Docker build · image scan · push to ACR · deploy new revision (OIDC login) |
 
-**Pipeline (GitHub Actions, on push to `main`):**
-1. Build the Docker image from `CEX-DEX-Parser/Dockerfile`
-2. Push it to **Azure Container Registry**
-3. Deploy the new image revision to the Container App
+**Database:** Azure Database for PostgreSQL – Flexible Server.
 
-**Database:** Azure Database for PostgreSQL – Flexible Server (Burstable B1ms, Canada Central).
+<details>
+<summary><b>Container App configuration</b></summary>
+<br/>
 
-**Container App configuration** (secrets stored as Container App secrets, referenced by environment variables):
+Secrets are stored as Container App secrets and referenced by environment variables:
 
 | Name | Value |
 |------|-------|
 | `ConnectionStrings__Db` | Flexible Server connection string (`SSL Mode=Require`) |
-| `Telegram__BotToken` | bot token (secret) |
-| `Telegram__WebhookSecret` | webhook secret token (secret) |
+| `Telegram__BotToken` | Bot token *(secret)* |
+| `Telegram__WebhookSecret` | Webhook secret token *(secret)* |
 | `Telegram__WebhookUrl` | `https://<api-host>/api/telegram/webhook` |
-| `Groq__ApiKey` | Groq API key (secret) |
-
-**Health probes:** HTTP liveness on `/health/live` and readiness on `/health/ready`, port 8080.
+| `Llm__ApiKey` | Groq API key *(secret)* |
+| `Watchdog__CollectorEnabled` | `true` to run the Watchdog collectors |
+| `Watchdog__AdminKey` | Admin key for Watchdog endpoints *(secret)* |
 
 **Notes**
-- Ingress is external over HTTPS and terminates TLS; the container serves plain HTTP on 8080 (HTTPS redirection is enabled only in development).
-- SignalR runs over WebSockets through Container Apps ingress (HTTP/2 WebSockets in modern browsers).
-- Keep the app at **one replica** (min = max = 1): migrations run on startup and the price monitor is a single background loop.
-- The Flexible Server firewall must allow the Container App's outbound traffic (or use "Allow Azure services").
-- GitHub Actions authenticates to Azure with a service principal / OIDC credentials stored in repository secrets.
+- Ingress terminates TLS; the container serves HTTP on port 8080.
+- SignalR runs over WebSockets through Container Apps ingress.
+- Keep the app at **one replica** (min = max = 1): migrations run on startup and the monitors are single background loops.
+- Health probes: liveness `/health/live`, readiness `/health/ready`.
+
+</details>
 
 ### Frontend — Vercel
 
@@ -419,89 +481,161 @@ cd CEX-DEX-Parser/cex-dex-client
 vercel deploy
 ```
 
-The API base URL is defined once in `src/services/api.js` and reused by `signalr.js`. The custom domain **cryptoscan.tech** points to the Vercel deployment, and the API's CORS policy must allow it.
+The custom domain **cryptoscan.tech** points to the Vercel deployment. Security headers and CSP are defined in `vercel.json`, and the API's CORS policy must allow the domain.
 
 ---
 
-## Configuration Reference
+## ⚙️ Configuration Reference
 
 | Setting | Default | Location |
 |---------|---------|----------|
-| Price refresh (dashboard cache) | 30 seconds | `PriceMonitorService._priceInterval` |
-| History save + alert check | 5 minutes | `PriceMonitorService._alertInterval` |
+| Price refresh (dashboard cache) | 30 s | `PriceMonitorService._priceInterval` |
+| History save + alert check | 5 min | `PriceMonitorService._alertInterval` |
 | Arbitrage threshold | 3% | `ArbitrageDetector` |
 | PancakeSwap trade size | $500 | `PancakeSwapClient.TradeSizeUsd` |
 | PancakeSwap max price impact | 100 bps | `PancakeSwapClient.MaxImpactBps` |
 | PancakeSwap min round trip | 97% | `PancakeSwapClient.MinRoundTrip` |
+| Telegram cooldown | 4 min | `TelegramNotifier._cooldown` |
 | Price history retention | 90 days | `Retention:PriceHistoryDays` |
-| Telegram cooldown | 4 minutes | `TelegramNotifier._cooldown` |
-| CORS preflight cache | 1 hour | `Program.cs` |
-| Database | `ConnectionStrings:Db` | user-secrets / env var |
-| AI provider | Groq | `AlertInsightsService` |
-| AI summary cache | 3 minutes | `IMemoryCache` in `AlertInsightsService` |
+| LLM provider / model | Groq / `openai/gpt-oss-120b` | `Llm` section |
+| AI summary cache | 30 min | `Llm:CacheMinutes` |
+| Rate limits (per IP) | API 60 · LLM 3 · webhook 120 | `Program.cs` |
+| Watchdog breach open / close | 10 fail / 3 ok minutes | `BreachRules` |
+| Watchdog default KPI target | 150 bps spread @ $1,000 · $5,000 depth/side within ±2% · 90% uptime | `watchdog-watchlist.json` |
 
 ---
 
-## Changelog
+## 📂 Project Structure
 
-**December 2026**
-- Upgraded to **.NET 10 (LTS)** and EF Core 10 (.NET 9 reached end of support in November 2026); pinned `dotnet-ef` via a local tool manifest
-- Added `RetentionService`: daily deletion of price snapshots older than 90 days, plus an index on `captured_at`
-- Added an xUnit test project covering PancakeSwap verification, spread calculation, alert detection, and DTO mapping
-- Extracted `PriceComparisonCalculator`; invalid (null, zero, negative) prices are now ignored, and `SafeGet` isolates failing exchanges
-- Added health checks (`/health/live`, `/health/ready`) wired to Container Apps HTTP probes
-- Served `/api/prices` from an in-memory `PriceCache` refreshed every 30 s (response time from 2–9 s to ~20–50 ms)
-- Switched SignalR to WebSockets only (negotiation skipped) and cached CORS preflights for 1 hour
-- Removed the one-time JSON importer and the unused SQLite dependency
+<details>
+<summary><b>Show tree</b></summary>
 
-**Late November 2026**
-- Fixed a PancakeSwap price bug: DexScreener sometimes returned the price of the *other* token in a pair, producing false alerts with spreads of millions of percent
-- PancakeSwap prices now come from the PancakeSwap quote API with round-trip and price-impact verification; DexScreener is used only for volume
-- Fixed 24h volume for Coinbase (Exchange API), KuCoin (`market/stats`), Bybit (`turnover24h`, in USDT) and Hyperliquid (`dayNtlVlm`); Hyperliquid now covers PEPE and SHIB (`kPEPE` / `kSHIB`)
-- Fixed the frontend displaying micro-priced tokens as `$0.0000`
-- Telegram webhook is registered automatically on startup with a secret token
+```
+CryptoScan/
+├── CEX-DEX-Parser/                    # CryptoScan API (.NET 10)
+│   ├── Controllers/                   # Prices, Alerts, Insights, Watchlist, Telegram webhook, Health
+│   ├── Data/                          # AppDbContext, entities, design-time factory
+│   ├── Migrations/                    # EF Core migrations
+│   ├── DTOs/ · Mappers/ · Models/ · Metadata/
+│   ├── Hubs/AlertHub.cs               # SignalR hub
+│   ├── Security/                      # API hardening, Telegram secret filter
+│   ├── Services/
+│   │   ├── ExchangeClients/           # Binance, Bybit, Coinbase, KuCoin, OKX, PancakeSwap, Hyperliquid
+│   │   ├── Insights/                  # Alert digest + AI summary service and prompts
+│   │   ├── LLM/                       # OpenAI-compatible LLM client (Groq)
+│   │   ├── Storage/                   # Store interfaces + Postgres implementations
+│   │   ├── Watchlist/                 # Watched pairs + KPI target validation
+│   │   ├── PriceMonitorService.cs     # 30 s refresh, 5 min history + alerts
+│   │   ├── ArbitrageDetector.cs · AlertService.cs · PriceCache.cs
+│   │   ├── RetentionService.cs        # Daily cleanup of old snapshots
+│   │   └── Telegram*.cs · TrackedPairs.cs
+│   ├── Watchdog/
+│   │   ├── Feeds/                     # Gate + MEXC WebSocket depth feeds
+│   │   ├── Books/ · Collectors/       # Order books, sync, collector service
+│   │   ├── Metrics/                   # Per-second sampling → per-minute rows
+│   │   ├── Kpi/                       # KPI calculator, breach rules
+│   │   ├── Alerts/                    # Breach alerts → private Telegram chat
+│   │   └── Reports/                   # Weekly HTML reports + AI summary
+│   ├── watchdog-watchlist.json        # Watchlist seed + default KPI target
+│   ├── Dockerfile
+│   ├── Program.cs
+│   └── cex-dex-client/                # React + Vite dashboard
+│       ├── src/components/            # Welcome, Dashboard, PairCard, AlertsSidebar, AiSummaryPanel…
+│       ├── src/config/contacts.js     # Contact links on the welcome page
+│       ├── src/services/              # REST + SignalR helpers
+│       └── vercel.json                # Security headers + CSP
+├── CEX-DEX-Parser.Tests/              # xUnit tests
+├── docker-compose.yml                 # Postgres 18 + API for local development
+├── dotnet-tools.json                  # Pinned dotnet-ef
+└── .github/workflows/                 # PR checks + deploy to Azure
+```
 
-**November 2026**
-- Migrated storage from JSON flat files to PostgreSQL with EF Core migrations; production database on Azure Database for PostgreSQL Flexible Server
-- Added AI alert summaries via Groq (`AlertInsightsService`)
-- Containerized the API with Docker and moved hosting from Windows App Service to Azure Container Apps via Azure Container Registry
-- Added a GitHub Actions workflow that builds and deploys on every push to `main`
-- Launched the custom domain **cryptoscan.tech**
+</details>
 
-**Earlier**
-- Multi-subscriber Telegram broadcasting via webhook controller and `ChatIdStore`
+---
+
+## 📝 Changelog
+
+<details open>
+<summary><b>December 2026</b></summary>
+
+- **Liquidity Watchdog:** Gate & MEXC order-book collectors, per-minute KPI sampler, collector health, KPI engine, breach detection with private alerts, and weekly reports with an AI summary
+- **Security hardening:** API security headers + HSTS, RFC 7807 errors, frontend CSP, Telegram webhook secret, per-IP rate limits
+- **CI:** PR checks workflow (backend build + test, vulnerable-package gate, frontend build); deploy pipeline runs tests and scans the image
+- **Pairs:** added HYPE, NEAR, ZEC, ENA; removed delisted APEX; fixed Coinbase rate limiting
+- **Dashboard:** welcome page with contacts; AI Summary can be cleared and collapsed
+- Upgraded to **.NET 10 (LTS)** and EF Core 10; pinned `dotnet-ef`
+- Added `RetentionService`, health checks, `docker-compose.yml`, and xUnit tests
+- `/api/prices` served from an in-memory `PriceCache` (2–9 s → ~20–50 ms)
+- SignalR switched to WebSockets only; CORS preflights cached for 1 hour
+- Proprietary license added
+
+</details>
+
+<details>
+<summary><b>November 2026</b></summary>
+
+- Fixed a PancakeSwap price bug where DexScreener sometimes returned the *other* token's price, producing false alerts
+- PancakeSwap prices now come from the quote API with round-trip and price-impact verification
+- Fixed 24h volume for Coinbase, KuCoin, Bybit and Hyperliquid; Hyperliquid now covers PEPE and SHIB (`kPEPE` / `kSHIB`)
+- Fixed micro-priced tokens displaying as `$0.0000`
+- Migrated storage from JSON files to PostgreSQL with EF Core migrations
+- Added AI alert summaries via Groq
+- Containerized the API and moved hosting to Azure Container Apps via ACR, with GitHub Actions CI/CD
+- Launched **cryptoscan.tech**
+
+</details>
+
+<details>
+<summary><b>Earlier</b></summary>
+
+- Multi-subscriber Telegram broadcasting via webhook controller
 - Fixed a `SemaphoreSlim` deadlock in the old JSON storage layer
-- Resolved SignalR/CORS configuration issues between Vercel and Azure
-- Corrected the Azure writable path for file storage
+- Resolved SignalR/CORS issues between Vercel and Azure
 - Traced production 500 errors to a missing Telegram bot token
 
+</details>
+
 ---
 
-## Roadmap
+## 🗺️ Roadmap
 
-- [x] PostgreSQL + EF Core migrations (replacing JSON storage)
+- [x] PostgreSQL + EF Core migrations
 - [x] AI alert summaries via Groq
-- [x] Docker image + deployment to Azure Container Apps (Linux)
-- [x] CI/CD with GitHub Actions
-- [x] Custom domain for the frontend (cryptoscan.tech)
-- [x] Cached price endpoint (30 s background refresh)
-- [x] SignalR over WebSockets without negotiation
-- [x] Health checks + Container Apps probes
-- [x] Unit tests (xUnit)
-- [x] Data retention job for old price snapshots
-- [x] .NET 10 upgrade
-- [ ] Move to a standard Container Apps environment + API domain `api.cryptoscan.tech` (managed certificate)
-- [ ] `docker-compose.yml` (API + `postgres:18`) for one-command local setup
-- [ ] Pull images from ACR with a managed identity (no registry password)
-- [ ] Run `dotnet test` in the GitHub Actions pipeline before deploying
-- [ ] `MetricsCalculator` + tests
-- [ ] EF Core migration bundles in the CI/CD pipeline (instead of migrating on startup)
-- [ ] Order book depth metrics (spread, depth at ±0.5 / 1 / 2%)
+- [x] Docker + Azure Container Apps + GitHub Actions CI/CD
+- [x] Custom domains (`cryptoscan.tech`, `api.cryptoscan.tech`)
+- [x] Cached price endpoint, WebSocket-only SignalR
+- [x] Health checks, retention job, xUnit tests in CI
+- [x] `docker-compose.yml` for one-command local setup
+- [x] Security hardening (headers, CSP, rate limits, webhook secret)
+- [x] Order-book depth metrics, KPI engine, breach alerts, weekly reports
+- [x] Welcome page for prospective customers
+- [ ] Pull images from ACR with a managed identity
+- [ ] EF Core migration bundles in CI/CD instead of migrating on startup
 - [ ] Slack and signed webhook alert channels
-- [ ] B2B SaaS offering (accounts, API keys, per-customer alert settings)
+- [ ] B2B SaaS offering: accounts, API keys, per-customer alert settings and KPI dashboards
 
 ---
 
-## License
+## 📬 Contact
 
-MIT
+Interested in the data, a custom integration, or working together?
+
+<div align="center">
+
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Oleksandr_Novytskyi-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/oleksandr-novytskyi-928489201/)
+[![Telegram](https://img.shields.io/badge/Telegram-@nikromancer10-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/nikromancer10)
+
+</div>
+
+---
+
+## 📄 License
+
+**Proprietary.** © 2026 Oleksandr Novytskyi. All rights reserved.
+You may view this repository to evaluate the work (for example, as part of a hiring or technical review). Copying, modifying, distributing or using it in any product or service requires prior written permission. See [`LICENSE`](LICENSE) for the full terms.
+
+<div align="center">
+<br/>
+<sub>Built with .NET, React and a lot of order books ⚡</sub>
+</div>

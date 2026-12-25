@@ -18,6 +18,25 @@
   gap: 12px;
 }
 
+.header-brand--link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.header-brand--link:hover .header-tagline {
+  color: var(--white);
+}
+
+.header-brand--link:focus-visible {
+  outline: 2px solid var(--magenta);
+  outline-offset: 4px;
+}
+
 .header-logo {
   font-family: var(--font-display);
   font-size: 20px;
@@ -25,20 +44,14 @@
   letter-spacing: 0.02em;
 }
 
-.logo-cex {
+.logo-crypto {
   background: linear-gradient(135deg, #9B30FF, #E040FB);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
-.logo-sep {
-  color: var(--gray);
-  margin: 0 2px;
-  -webkit-text-fill-color: var(--gray);
-}
-
-.logo-dex {
+.logo-scan {
   color: var(--pink);
   -webkit-text-fill-color: var(--pink);
 }
