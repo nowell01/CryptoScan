@@ -66,7 +66,7 @@ public class PriceComparisonCalculatorTests
     {
         var c = PriceComparisonCalculator.Build("TRX/USDT", new[]
         {
-            P("Binance", 0.29m), P("Broken", 0m), P("Weird", -1m), P("PancakeSwap", 0.30m)
+            P("Binance", 0.29m), P("Broken", 0m), P("Weird", -1m), P("HTX", 0.30m)
         })!;
 
         Assert.Equal(2, c.Prices.Count);
@@ -78,7 +78,7 @@ public class PriceComparisonCalculatorTests
     public void HandlesTinyPricesWithoutPrecisionLoss()
     {
         var c = PriceComparisonCalculator.Build("SHIB/USDT",
-            new[] { P("OKX", 0.000003626m), P("PancakeSwap", 0.000003758m) })!;
+            new[] { P("OKX", 0.000003626m), P("Kraken", 0.000003758m) })!;
 
         Assert.Equal(0.000000132m, c.Spread);
         Assert.Equal(3.6404m, c.SpreadPercent);
