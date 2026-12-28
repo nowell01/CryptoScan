@@ -1,13 +1,23 @@
 import './PairCard.css';
 import { formatPrice } from './AlertItem.jsx';
 
+//#5B8FED MEXC
+//#FF007A pink kraken
+//#603301 GATE
+//#D39858 HTX
+
 const EXCHANGE_COLORS = {
   Binance:     '#F0B90B',
-  Coinbase:    '#5B8FED',
+  Bybit:       '#F77F00',
+  OKX:         '#F2F2F2',
+  Coinbase:    '#1FC7D4',
   KuCoin:      '#23AF91',
-  Uniswap:     '#FF007A',
-  PancakeSwap: '#1FC7D4',
+  MEXC:        '#5B8FED',
   Hyperliquid: '#9B30FF',
+  Kraken:      '#FF007A',
+  Gate:        '#603301',
+  HTX:         '#D39858',
+  MEXC:        '#5B8FED',
 };
 
 function getExchangeColor(name) {

@@ -25,7 +25,7 @@ public class ArbitrageDetectorTests
     [Fact]
     public void SpreadAboveThreshold_TriggersAlert()
     {
-        var c = Comparison("TRX/USDT", 3.5m, ("Binance", 0.29m), ("PancakeSwap", 0.30015m));
+        var c = Comparison("TRX/USDT", 3.5m, ("Binance", 0.29m), ("MEXC", 0.30015m));
 
         var alerts = _detector.Check(new[] { c });
 
@@ -52,13 +52,13 @@ public class ArbitrageDetectorTests
     public void Alert_HasCorrectFields()
     {
         var c = Comparison("SHIB/USDT", 3.64m,
-            ("OKX", 0.000003626m), ("PancakeSwap", 0.000003758m), ("Binance", 0.00000364m));
+            ("OKX", 0.000003626m), ("HTX", 0.000003758m), ("Binance", 0.00000364m));
 
         var before = DateTime.UtcNow;
         var alert = _detector.Check(new[] { c }).Single();
 
         Assert.Equal("SHIB/USDT", alert.Symbol);
-        Assert.Equal("PancakeSwap", alert.HighExchange);
+        Assert.Equal("HTX", alert.HighExchange);
         Assert.Equal("OKX", alert.LowExchange);
         Assert.Equal(0.000003758m, alert.HighPrice);   // tiny prices must survive untouched
         Assert.Equal(0.000003626m, alert.LowPrice);
@@ -73,9 +73,9 @@ public class ArbitrageDetectorTests
         var comparisons = new[]
         {
             Comparison("BTC/USDT", 0.07m, ("Binance", 100m), ("OKX", 100.07m)),
-            Comparison("TRX/USDT", 3.7m,  ("Binance", 0.29m), ("PancakeSwap", 0.3007m)),
+            Comparison("TRX/USDT", 3.7m,  ("Binance", 0.29m), ("MEXC", 0.3007m)),
             Comparison("ETH/USDT", 0.1m,  ("Binance", 100m), ("OKX", 100.1m)),
-            Comparison("PEPE/USDT", 5.1m, ("Binance", 0.0000034m), ("PancakeSwap", 0.0000036m)),
+            Comparison("PEPE/USDT", 5.1m, ("Binance", 0.0000034m), ("MEXC", 0.0000036m)),
         };
 
         var symbols = _detector.Check(comparisons).Select(a => a.Symbol).ToList();

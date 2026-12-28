@@ -4,7 +4,7 @@
 
 ### Real-time CEX ↔ DEX arbitrage monitoring and token liquidity watchdog
 
-Live spreads across **7 exchanges** · Instant alerts over **WebSockets & Telegram** · **AI-written** market summaries · Order-book **KPI monitoring**
+Live spreads across **10 exchanges** · Instant alerts over **WebSockets & Telegram** · **AI-written** market summaries · Order-book **KPI monitoring**
 
 <br/>
 
@@ -45,7 +45,7 @@ Live spreads across **7 exchanges** · Instant alerts over **WebSockets & Telegr
 
 | | Module | What it does |
 |---|---|---|
-| ⚡ | **Arbitrage Scanner** | Compares prices for **24 trading pairs** across **5 centralized** and **2 decentralized** exchanges every **30 seconds**, flags spreads of **3% or more**, and pushes alerts to the dashboard and Telegram. |
+| ⚡ | **Arbitrage Scanner** | Compares prices for **24 trading pairs** across **9 centralized** and **1 decentralized** exchanges every **30 seconds**, flags spreads of **3% or more**, and pushes alerts to the dashboard and Telegram. |
 | 🛡️ | **Liquidity Watchdog** | Streams live **order books** (Gate, MEXC) for a watchlist of tokens, samples spread and depth **every second**, scores them against per-pair **KPI targets**, opens/closes **breaches**, and produces **weekly HTML reports** with an AI-written summary. |
 
 Price and alert history live in **PostgreSQL**. An LLM (Groq, OpenAI-compatible API) turns raw alert data into short, plain-language insights.
@@ -62,7 +62,7 @@ Price and alert history live in **PostgreSQL**. An LLM (Groq, OpenAI-compatible 
 <td width="50%" valign="top">
 
 #### ⚡ Real-time price monitoring
-- 7 exchanges polled in parallel every **30 s** into an in-memory `PriceCache`
+- 10 exchanges polled in parallel every **30 s** into an in-memory `PriceCache`
 - `GET /api/prices` answers in **~20–50 ms** (was 2–9 s)
 - **Fault isolation:** each exchange call is wrapped in `SafeGet`, so one failing exchange never drops a symbol or a cycle
 - Invalid prices (null, zero, negative) are ignored before spreads are computed
@@ -82,7 +82,6 @@ Price and alert history live in **PostgreSQL**. An LLM (Groq, OpenAI-compatible 
 <td valign="top">
 
 #### 🥞 Verified DEX prices
-- PancakeSwap quotes at a realistic **$500** trade size with pinned BEP-20 contracts
 - **Round-trip check:** < 97% returned → rejected
 - **Price-impact check:** > 1% impact on either leg → rejected
 - Rejected prices are logged as `UNTRUSTED` with the reason
@@ -151,8 +150,8 @@ Price and alert history live in **PostgreSQL**. An LLM (Groq, OpenAI-compatible 
 ```mermaid
 flowchart LR
     subgraph EX["🌐 Exchanges"]
-        CEX["Binance · Coinbase · KuCoin<br/>Bybit · OKX"]
-        DEX["PancakeSwap · Hyperliquid"]
+        CEX["Binance · Coinbase · KuCoin<br/>Bybit · OKX<br/>HTX · Kraken<br/>Gate · MEXC"]
+        DEX["Hyperliquid"]
     end
 
     EX --> PMS["PriceMonitorService<br/><i>every 30 s</i>"]
@@ -256,7 +255,6 @@ flowchart LR
 | KuCoin | `CEX` | `/api/v1/market/stats` | `volValue` (USDT) |
 | Bybit | `CEX` | `/v5/market/tickers` | `turnover24h` (USDT) |
 | OKX | `CEX` | REST API | quote volume (USDT) |
-| PancakeSwap | `DEX` · BSC | PancakeSwap Unified Swap API (`/v1/quote`) | DexScreener (sum of PancakeSwap pairs) |
 | Hyperliquid | `DEX` · perps | Info API `metaAndAssetCtxs` | `dayNtlVlm` (USD notional) |
 
 **Watchdog order-book venues:** Gate, MEXC.
@@ -374,7 +372,6 @@ dotnet user-secrets set "Llm:ApiKey" "<groq-api-key>"
 ```
 
 Non-secret settings (exchange URLs, LLM model, retention, CORS) stay in `appsettings.json`.
-`ExchangeApis:PancakeSwap` is the DexScreener client used for PancakeSwap **volume**; prices come from `https://swap.pancakeswap.com`.
 
 #### 3. Migrations
 
@@ -430,7 +427,7 @@ dotnet test
 
 | Area | Covered |
 |------|---------|
-| Exchanges | PancakeSwap round-trip / price-impact rejection, missing routes, volume failures (fake HTTP) |
+| Exchanges | price-impact rejection, missing routes, volume failures (fake HTTP) |
 | Core | Spread calculation, 3% alert boundary, DTO mapping, symbol allowlist |
 | AI & Telegram | Insights service, notifier cooldown, webhook secret validation |
 | Security | API hardening headers and error responses |
@@ -492,9 +489,6 @@ The custom domain **cryptoscan.tech** points to the Vercel deployment. Security 
 | Price refresh (dashboard cache) | 30 s | `PriceMonitorService._priceInterval` |
 | History save + alert check | 5 min | `PriceMonitorService._alertInterval` |
 | Arbitrage threshold | 3% | `ArbitrageDetector` |
-| PancakeSwap trade size | $500 | `PancakeSwapClient.TradeSizeUsd` |
-| PancakeSwap max price impact | 100 bps | `PancakeSwapClient.MaxImpactBps` |
-| PancakeSwap min round trip | 97% | `PancakeSwapClient.MinRoundTrip` |
 | Telegram cooldown | 4 min | `TelegramNotifier._cooldown` |
 | Price history retention | 90 days | `Retention:PriceHistoryDays` |
 | LLM provider / model | Groq / `openai/gpt-oss-120b` | `Llm` section |
@@ -520,7 +514,7 @@ CryptoScan/
 │   ├── Hubs/AlertHub.cs               # SignalR hub
 │   ├── Security/                      # API hardening, Telegram secret filter
 │   ├── Services/
-│   │   ├── ExchangeClients/           # Binance, Bybit, Coinbase, KuCoin, OKX, PancakeSwap, Hyperliquid
+│   │   ├── ExchangeClients/           # Binance, Bybit, Coinbase, KuCoin, OKX, Hyperliquid, Kraken, Gate, MEXC, HTX
 │   │   ├── Insights/                  # Alert digest + AI summary service and prompts
 │   │   ├── LLM/                       # OpenAI-compatible LLM client (Groq)
 │   │   ├── Storage/                   # Store interfaces + Postgres implementations

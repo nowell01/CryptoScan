@@ -114,32 +114,35 @@ builder.Services.AddHttpClient("OKX", c =>
     c.BaseAddress = new Uri(builder.Configuration["ExchangeApis:OKX"]!);
     c.Timeout = TimeSpan.FromSeconds(10);
 });
-builder.Services.AddHttpClient("PancakeSwap", c =>
-{
-    c.BaseAddress = new Uri(builder.Configuration["ExchangeApis:PancakeSwap"]!);
-    c.Timeout = TimeSpan.FromSeconds(10);
-});
-builder.Services.AddHttpClient("PancakeQuote", c =>
-{
-    c.BaseAddress = new Uri("https://swap.pancakeswap.com");
-    c.Timeout = TimeSpan.FromSeconds(10);
-});
 builder.Services.AddHttpClient("Hyperliquid", c =>
 {
     c.BaseAddress = new Uri(builder.Configuration["ExchangeApis:Hyperliquid"]!);
     c.Timeout = TimeSpan.FromSeconds(10);
 });
+foreach (var name in new[] { "Kraken", "HTX", "MEXC", "Gate" })
+{
+    builder.Services.AddHttpClient(name, c =>
+    {
+        c.BaseAddress = new Uri(builder.Configuration[$"ExchangeApis:{name}"]!);
+        c.Timeout = TimeSpan.FromSeconds(10);
+    })
+    // These return every market (up to 650 KB), so let the server gzip it
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        AutomaticDecompression = System.Net.DecompressionMethods.All
+    });
+}
 
 // Collectors and feeds for the watchdog service
 builder.Services.AddHttpClient("gate", c =>
 {
-    c.BaseAddress = new Uri("https://api.gateio.ws/");
+    c.BaseAddress = new Uri(builder.Configuration["CollectorApis:Gate"]!);
     c.Timeout = TimeSpan.FromSeconds(10);
 });
 
 builder.Services.AddHttpClient("mexc", c =>
 {
-    c.BaseAddress = new Uri("https://api.mexc.com/");
+    c.BaseAddress = new Uri(builder.Configuration["CollectorApis:MEXC"]!);
     c.Timeout = TimeSpan.FromSeconds(10);
 });
 
@@ -210,8 +213,11 @@ builder.Services.AddScoped<CoinbaseClient>();
 builder.Services.AddScoped<KuCoinClient>();
 builder.Services.AddScoped<BybitClient>();
 builder.Services.AddScoped<OkxClient>();
-builder.Services.AddScoped<PancakeSwapClient>();
 builder.Services.AddScoped<HyperliquidClient>();
+builder.Services.AddSingleton<BulkTickerClient, KrakenClient>();
+builder.Services.AddSingleton<BulkTickerClient, HtxClient>();
+builder.Services.AddSingleton<BulkTickerClient, MexcClient>();
+builder.Services.AddSingleton<BulkTickerClient, GateClient>();
 builder.Services.AddScoped<ExchangeService>();
 builder.Services.AddScoped<AlertService>();
 builder.Services.AddScoped<AlertInsightsService>();

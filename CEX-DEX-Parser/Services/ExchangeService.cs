@@ -10,8 +10,8 @@ namespace CEX_DEX_Parser.Services
         private readonly KuCoinClient _kuCoin;
         private readonly BybitClient _bybit;
         private readonly OkxClient _okx;
-        private readonly PancakeSwapClient _pancakeSwap;
         private readonly HyperliquidClient _hyperliquid;
+        private readonly IEnumerable<BulkTickerClient> _bulkClients;
         private readonly ILogger<ExchangeService> _logger;
 
         public ExchangeService(
@@ -20,8 +20,8 @@ namespace CEX_DEX_Parser.Services
             KuCoinClient kuCoin,
             BybitClient bybit,
             OkxClient okx,
-            PancakeSwapClient pancakeSwap,
             HyperliquidClient hyperliquid,
+            IEnumerable<BulkTickerClient> bulkClients,
             ILogger<ExchangeService> logger)
         {
             _binance = binance;
@@ -29,23 +29,23 @@ namespace CEX_DEX_Parser.Services
             _kuCoin = kuCoin;
             _bybit = bybit;
             _okx = okx;
-            _pancakeSwap = pancakeSwap;
             _hyperliquid = hyperliquid;
+            _bulkClients = bulkClients;
             _logger = logger;
         }
 
         public async Task<PriceComparison?> GetComparisonAsync(string symbol)
         {
-            var tasks = new[]
+            var tasks = new List<Task<ExchangePrice?>>
             {
                 SafeGet("Binance",     () => _binance.GetPriceAsync(symbol)),
                 SafeGet("Coinbase",    () => _coinbase.GetPriceAsync(symbol)),
                 SafeGet("KuCoin",      () => _kuCoin.GetPriceAsync(symbol)),
                 SafeGet("Bybit",       () => _bybit.GetPriceAsync(symbol)),
                 SafeGet("OKX",         () => _okx.GetPriceAsync(symbol)),
-                SafeGet("PancakeSwap", () => _pancakeSwap.GetPriceAsync(symbol)),
                 SafeGet("Hyperliquid", () => _hyperliquid.GetPriceAsync(symbol))
             };
+            tasks.AddRange(_bulkClients.Select(c => SafeGet(c.Name, () => c.GetPriceAsync(symbol))));
 
             var results = await Task.WhenAll(tasks);
             var comparison = PriceComparisonCalculator.Build(symbol, results);
