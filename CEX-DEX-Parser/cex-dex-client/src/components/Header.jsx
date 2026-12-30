@@ -1,5 +1,5 @@
 import './Header.css';
-import { FaTelegramPlane } from 'react-icons/fa';
+import { FaTelegramPlane, FaGithub } from 'react-icons/fa';
 
 function formatTime(date) {
   if (!date) return '—';
@@ -33,11 +33,6 @@ export default function Header({ connected, lastUpdated, refreshing, onRefresh, 
           <span className="meta-value">{formatTime(lastUpdated)}</span>
         </div>
 
-        <div className={`status-dot-wrap ${connected ? 'connected' : 'disconnected'}`}>
-          <span className="status-dot" />
-          <span className="status-label">{connected ? 'Live' : 'Offline'}</span>
-        </div>
-
         <button
           className={`refresh-btn ${refreshing ? 'spinning' : ''}`}
           onClick={onRefresh}
@@ -52,13 +47,23 @@ export default function Header({ connected, lastUpdated, refreshing, onRefresh, 
         </button>
         <a
           className="refresh-btn telegram-btn"
-          href="https://t.me/Ggrizzlybot?start=1"
+          href="https://t.me/CryptoScanAlertsBot?start=1"
           target="_blank"
           rel="noopener noreferrer"
           title="Get alerts on Telegram"
           aria-label="Get alerts on Telegram"
         >
           <FaTelegramPlane />
+        </a>
+        <a
+          className="refresh-btn github-btn"
+          href="https://github.com/nowell01/CryptoScan"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="View source on GitHub"
+          aria-label="View source on GitHub"
+        >
+          <FaGithub />
         </a>
       </div>
     </header>

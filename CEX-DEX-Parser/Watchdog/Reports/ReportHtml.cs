@@ -7,6 +7,8 @@ namespace CEX_DEX_Parser.Watchdog.Reports;
 public static class ReportHtml
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private const long MinDaySeconds = 3600;          // hide days with less data than this
+    private const decimal FullDayCoveragePct = 90;    // below this, show the hours of data
 
     public static string Render(WeeklyReport r, string? summary)
     {
@@ -26,47 +28,68 @@ public static class ReportHtml
             <p class="muted">{{Period(r)}} (UTC)</p>
             """);
 
+        if (r.DataFromUtc > r.FromUtc)
+            sb.Append($"<p class=\"muted\">Data for this report starts on {Stamp(r.DataFromUtc)} UTC. Percentages cover the time from then on.</p>");
+
         if (summary is not null) sb.Append($"<p>{E(summary)}</p>");
 
         Table(sb, "Results", r, [
             ("Time within target", v => Judge(v.Summary.Totals.UptimePct, v.Target.MinUptimePct)),
+            ("Time out of target", v => v.Summary.Totals.Valid == 0 ? "no data" : Duration(OutOfTargetMinutes(v))),
             ("Required", v => Pct(v.Target.MinUptimePct)),
             ("Spread OK", v => Pct(v.Summary.Totals.SpreadOkPct)),
             ("Buy-side depth OK", v => Pct(v.Summary.Totals.BidOkPct)),
             ("Sell-side depth OK", v => Pct(v.Summary.Totals.AskOkPct)),
-            ("Monitoring coverage", v => Pct(v.Summary.CoveragePct)),
+            ("Monitoring coverage", v => Pct(v.Summary.CoverageSinceDataPct)),
         ]);
 
         Table(sb, "Breaches", r, [
             ("Number", v => v.Breaches.Count.ToString(Inv)),
-            ("Total time", v => Duration(v.Breaches.TotalMinutes)),
+            ("Total time in breaches", v => Duration(v.Breaches.TotalMinutes)),
             ("Longest", v => Duration(v.Breaches.LongestMinutes)),
             ("Still open at the end", v => v.Breaches.OpenAtEnd ? "yes" : "no"),
         ]);
-        if (r.Venues.Count > 1)
-            sb.Append($"<p>Episodes that hit more than one exchange at the same time: <strong>{r.SharedBreachEpisodes}</strong></p>");
+
+        foreach (var v in r.Venues.Where(v => v.InBreachThroughout))
+            sb.Append($"<p>{E(v.Venue.ToUpperInvariant())} was in breach for practically the whole period.</p>");
+        if (r.SharedBreachEpisodes is { } shared)
+            sb.Append($"<p>Episodes that hit more than one exchange at the same time: <strong>{shared}</strong></p>");
 
         if (r.Venues.Any(v => v.DepthInBreach is not null))
         {
-            Table(sb, "Average depth: normal → during breaches", r, [
+            Table(sb, "Average depth: outside breaches → during breaches", r, [
                 ("Buy side, within ±2%", v => Shift(v, z => z.BidNear)),
                 ("Sell side, within ±2%", v => Shift(v, z => z.AskNear)),
                 ("Buy side, 2% to 5% away", v => Shift(v, z => z.BidFar)),
                 ("Sell side, 2% to 5% away", v => Shift(v, z => z.AskFar)),
             ]);
-            sb.Append("<p class=\"muted\">If the 2% to 5% zone grows while ±2% shrinks, orders moved further from the price. If it stays flat, they were filled, cancelled or moved beyond 5%.</p>");
+            if (r.Venues.Any(v => v.DepthNormal is null))
+                sb.Append($"<p class=\"muted\">n/a before the arrow: under {WeeklyReportBuilder.MinNormalMinutes} minutes outside a breach, too little to compare with.</p>");
+            if (r.Venues.Any(v => v.DepthNormal is not null && v.DepthInBreach is not null))
+                sb.Append("<p class=\"muted\">If the 2% to 5% zone grows while ±2% shrinks, orders moved further from the price. If it stays flat, they were filled, cancelled or moved beyond 5%.</p>");
         }
 
-        var days = r.Venues.SelectMany(v => v.Summary.Days.Select(d => d.DateUtc)).Distinct().Order().ToList();
-        Table(sb, "Time within target by day", r, days.Select(day =>
-            (day.ToString("ddd d MMM", Inv), (Func<VenueReport, string>)(v =>
-                Judge(v.Summary.Days.FirstOrDefault(d => d.DateUtc == day)?.UptimePct, v.Target.MinUptimePct)))).ToList());
+        var days = r.Venues.SelectMany(v => v.Summary.Days.Where(d => d.ValidSeconds >= MinDaySeconds).Select(d => d.DateUtc))
+    .Distinct().Order().ToList();
+        if (days.Count > 0)
+            Table(sb, "Time within target by day", r, days.Select(day =>
+                (day.ToString("ddd d MMM", Inv), (Func<VenueReport, string>)(v => Day(v, day)))).ToList());
 
         sb.Append("<h2>Worst hours</h2><ul>");
         foreach (var v in r.Venues)
-            foreach (var h in v.Summary.WorstHours.Where(h => h.Totals.UptimePct < 100))
-                sb.Append($"<li>{E(v.Venue.ToUpperInvariant())}, {h.StartUtc.ToString("ddd d MMM HH:mm", Inv)} UTC: {Pct(h.Totals.UptimePct)} within target</li>");
-        sb.Append("</ul><h2>Targets and method</h2><ul>");
+        {
+            var name = E(v.Venue.ToUpperInvariant());
+            var s = v.Summary;
+            if (s.WorstHours.Count > 0 && s.HoursTiedAtWorst > s.WorstHours.Count && s.WorstHours[0].Totals.UptimePct < 100)
+            {
+                // More ties than we list: naming the first 3 would suggest they were special.
+                sb.Append($"<li>{name}: {Pct(s.WorstHours[0].Totals.UptimePct)} within target in {s.HoursTiedAtWorst.ToString(Inv)} of {s.RankedHours.ToString(Inv)} hours</li>");
+                continue;
+            }
+            foreach (var h in s.WorstHours.Where(h => h.Totals.UptimePct < 100))
+                sb.Append($"<li>{name}, {Stamp(h.StartUtc)} UTC: {Pct(h.Totals.UptimePct)} within target</li>");
+        }
+
         foreach (var v in r.Venues)
         {
             var t = v.Target;
@@ -77,10 +100,11 @@ public static class ReportHtml
         }
         sb.Append("""
             <li>Order books are sampled every second. A second counts only when our copy of the book was valid; our own gaps lower coverage, not the result.</li>
-            <li>A breach opens after 10 failing minutes in a row and closes after 3 good ones.</li>
+            <li>A breach opens after 10 failing minutes in a row and closes after 3 good ones. A minute fails when liquidity was below target for more than half of it. Shorter misses count as time out of target, not as breaches.</li>
             <li>Order books do not show who placed an order or why it was removed.</li>
             </ul><p class="muted">Monitoring data, not trading advice. CryptoScan Liquidity Watchdog.</p></body></html>
             """);
+
         return sb.ToString();
     }
 
@@ -112,7 +136,20 @@ public static class ReportHtml
         ? $"<span class=\"{(x >= required ? "ok" : "bad")}\">{Pct(x)}</span>" : "no data";
 
     private static string Period(WeeklyReport r) =>
-        $"{r.FromUtc.ToString("d MMM", Inv)} to {r.ToUtc.AddTicks(-1).ToString("d MMM yyyy", Inv)}";
+        $"{r.DataFromUtc.ToString(r.DataFromUtc > r.FromUtc ? "d MMM HH:mm" : "d MMM", Inv)} to {r.ToUtc.AddTicks(-1).ToString("d MMM yyyy", Inv)}";
+    private static string Stamp(DateTime t) => t.ToString("ddd d MMM HH:mm", Inv);
+
+    private static int OutOfTargetMinutes(VenueReport v) =>
+        (int)Math.Round((v.Summary.Totals.Valid - v.Summary.Totals.Within) / 60m, MidpointRounding.AwayFromZero);
+
+    private static string Day(VenueReport v, DateOnly day)
+    {
+        var d = v.Summary.Days.FirstOrDefault(d => d.DateUtc == day);
+        if (d is null || d.ValidSeconds < MinDaySeconds) return "no data";
+        var cell = Judge(d.UptimePct, v.Target.MinUptimePct);
+        return d.CoveragePct >= FullDayCoveragePct ? cell
+            : $"{cell} <span class=\"muted\">({(d.ValidSeconds / 3600m).ToString("0.#", Inv)} h of data)</span>";
+    }
 
     internal static string Duration(int minutes) =>
         minutes < 60 ? $"{minutes.ToString(Inv)} min" : $"{(minutes / 60).ToString(Inv)} h {(minutes % 60).ToString(Inv)} min";

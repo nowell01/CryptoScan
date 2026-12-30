@@ -177,3 +177,9 @@
   border-color: #229ED9;
   background: rgba(34, 158, 217, 0.12);
 }
+
+.github-btn:hover {
+    color: #fbfbfb;
+    border-color: #808080;
+    background: rgb(56, 56, 56);
+}

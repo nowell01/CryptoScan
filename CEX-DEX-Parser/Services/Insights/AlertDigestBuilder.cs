@@ -58,8 +58,6 @@ namespace CEX_DEX_Parser.Services.Insights
                 flags.Add("EXTREME_SPREAD: likely bad data or wrong token mapping");
             if (buy == "Hyperliquid" || sell == "Hyperliquid")
                 flags.Add("PERP_VS_SPOT: includes basis/funding, not pure arbitrage");
-            if (buy == "PancakeSwap" || sell == "PancakeSwap")
-                flags.Add("DEX_LEG: check pool liquidity, slippage and gas");
             if (count >= 6)
                 flags.Add("PERSISTENT: spread not closing, deposits/withdrawals may be suspended");
             return flags;
