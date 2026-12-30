@@ -8,8 +8,8 @@ namespace CEX_DEX_Parser.Services
         private readonly IServiceProvider _services;
         private readonly ILogger<PriceMonitorService> _logger;
         private readonly PriceCache _cache;
-        private readonly TimeSpan _priceInterval = TimeSpan.FromSeconds(30);  // dashboard cache refresh
-        private readonly TimeSpan _alertInterval = TimeSpan.FromMinutes(1);   // history + alerts
+        private readonly TimeSpan _priceInterval = TimeSpan.FromSeconds(15);  // dashboard cache refresh
+        private readonly TimeSpan _alertInterval = TimeSpan.FromMinutes(5);   // history + alerts
         private DateTime _lastAlertCheck = DateTime.MinValue;
 
         // Same default pairs as PricesController — TrackedPairs.cs is a single source of truth
