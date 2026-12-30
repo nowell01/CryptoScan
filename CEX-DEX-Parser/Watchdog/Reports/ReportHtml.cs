@@ -8,7 +8,7 @@ public static class ReportHtml
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private const long MinDaySeconds = 3600;          // hide days with less data than this
-    private const decimal FullDayCoveragePct = 90;    // below this, show the hours of data
+    private const long FullDaySeconds = 86_400 * 9 / 10;    // below this, show the hours of data
 
     public static string Render(WeeklyReport r, string? summary)
     {
@@ -90,6 +90,7 @@ public static class ReportHtml
                 sb.Append($"<li>{name}, {Stamp(h.StartUtc)} UTC: {Pct(h.Totals.UptimePct)} within target</li>");
         }
 
+        sb.Append("</ul><h2>Targets and method</h2><ul>");
         foreach (var v in r.Venues)
         {
             var t = v.Target;
@@ -147,7 +148,7 @@ public static class ReportHtml
         var d = v.Summary.Days.FirstOrDefault(d => d.DateUtc == day);
         if (d is null || d.ValidSeconds < MinDaySeconds) return "no data";
         var cell = Judge(d.UptimePct, v.Target.MinUptimePct);
-        return d.CoveragePct >= FullDayCoveragePct ? cell
+        return d.ValidSeconds >= FullDaySeconds ? cell
             : $"{cell} <span class=\"muted\">({(d.ValidSeconds / 3600m).ToString("0.#", Inv)} h of data)</span>";
     }
 

@@ -128,6 +128,7 @@ public class WeeklyReportTests
         Assert.Contains("test &lt;b&gt;", html);
         Assert.Contains("$8,000 → $3,000", html);
         Assert.Contains("&lt;script&gt;", ReportHtml.Render(Report(), "<script>"));
+        Assert.Contains("</ul><h2>Targets and method</h2><ul>", html);
     }
 
     private static ReportSummaryWriter Writer(ILlmClient llm) => new(llm, NullLogger<ReportSummaryWriter>.Instance);
