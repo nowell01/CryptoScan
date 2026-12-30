@@ -16,21 +16,28 @@ public sealed record DepthZones(decimal BidNear, decimal AskNear, decimal BidFar
 public sealed record VenueReport(
     string Venue, string Symbol, KpiTarget Target, bool TargetChanged,
     PeriodSummary Summary, BreachStats Breaches,
-    DepthZones? DepthNormal, DepthZones? DepthInBreach);
-
+    DepthZones? DepthNormal, DepthZones? DepthInBreach, bool InBreachThroughout);
 public sealed record WeeklyReport(
     string Token, DateTime FromUtc, DateTime ToUtc,
-    IReadOnlyList<VenueReport> Venues, int SharedBreachEpisodes);
-
+    IReadOnlyList<VenueReport> Venues, int? SharedBreachEpisodes)
+{
+    /// <summary>Later than FromUtc if monitoring began mid-period. Gaps under 1 h are ignored.</summary>
+    public DateTime DataFromUtc =>
+        Venues.Min(v => v.Summary.DataFromUtc) is { } d && d - FromUtc >= TimeSpan.FromHours(1) ? d : FromUtc;
+}
 public static class WeeklyReportBuilder
 {
+    public const int MinNormalMinutes = 60;
+    private const double ThroughoutShare = 0.95;
     public static WeeklyReport Build(string token, DateTime fromUtc, DateTime toUtc, IReadOnlyList<VenueInput> inputs)
     {
         var venues = inputs.Select(i => BuildVenue(i, fromUtc, toUtc)).ToList();
-        var intervals = inputs
+        var comparable = inputs.Where((_, n) => !venues[n].InBreachThroughout).ToList();
+        var intervals = comparable
             .SelectMany(i => i.Breaches.Select(b => Clip(b, fromUtc, toUtc)).Select(c => (i.Venue, c.Start, c.End)))
             .ToList();
-        return new WeeklyReport(token, fromUtc, toUtc, venues, CountShared(intervals));
+        return new WeeklyReport(token, fromUtc, toUtc, venues,
+            comparable.Count > 1 ? CountShared(intervals) : null);
     }
 
     private static VenueReport BuildVenue(VenueInput i, DateTime from, DateTime to)
@@ -42,23 +49,26 @@ public static class WeeklyReportBuilder
 
         var inBreach = i.Minutes.ToLookup(m => clipped.Any(c => m.MinuteUtc >= c.Start && m.MinuteUtc < c.End));
 
+        var measuredIn = inBreach[true].Count(m => m.SamplesValid > 0);
+        var measuredAll = i.Minutes.Count(m => m.SamplesValid > 0);
+
         return new VenueReport(i.Venue, i.Symbol, i.Target,
             i.Minutes.Any(m => m.KpiTargetId != i.Target.Id),
             KpiCalculator.Summarize(i.Minutes, from, to, i.Target.MinUptimePct),
-            stats, Zones(inBreach[false]), Zones(inBreach[true]));
+            stats, Zones(inBreach[false], MinNormalMinutes), Zones(inBreach[true]),
+            measuredIn > 0 && measuredIn >= ThroughoutShare * measuredAll);
     }
 
     private static (DateTime Start, DateTime End) Clip(WatchdogBreach b, DateTime from, DateTime to) =>
         (b.StartedUtc < from ? from : b.StartedUtc,
          b.EndedUtc is { } e && e < to ? e : to);
 
-    private static DepthZones? Zones(IEnumerable<WatchdogMinute> minutes)
+    private static DepthZones? Zones(IEnumerable<WatchdogMinute> minutes, int minRows = 1)
     {
         var rows = minutes.Where(m =>
             m.BidDepth2PctMedian is not null && m.AskDepth2PctMedian is not null &&
             m.BidDepth5PctMedian is not null && m.AskDepth5PctMedian is not null).ToList();
-        if (rows.Count == 0) return null;
-
+        if (rows.Count < minRows) return null;
         return new DepthZones(
             rows.Average(m => m.BidDepth2PctMedian!.Value),
             rows.Average(m => m.AskDepth2PctMedian!.Value),

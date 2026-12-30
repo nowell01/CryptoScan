@@ -2,7 +2,7 @@
 
 namespace CEX_DEX_Parser.Watchdog.Kpi;
 
-public sealed record DaySummary(DateOnly DateUtc, decimal CoveragePct, decimal? UptimePct);
+public sealed record DaySummary(DateOnly DateUtc, decimal CoveragePct, decimal? UptimePct, long ValidSeconds);
 public sealed record WindowSummary(DateTime StartUtc, KpiTotals Totals);
 
 public sealed record PeriodSummary(
@@ -12,7 +12,11 @@ public sealed record PeriodSummary(
     decimal MinUptimePct,
     bool? MeetsUptimeTarget,
     IReadOnlyList<DaySummary> Days,
-    IReadOnlyList<WindowSummary> WorstHours);
+    IReadOnlyList<WindowSummary> WorstHours,
+    int RankedHours,
+    int HoursTiedAtWorst,
+    DateTime? DataFromUtc,
+    decimal? CoverageSinceDataPct);
 
 public static class KpiCalculator
 {
@@ -34,23 +38,28 @@ public static class KpiCalculator
                 var dayStart = g.Key < fromUtc ? fromUtc : g.Key;
                 var dayEnd = g.Key.AddDays(1) > toUtc ? toUtc : g.Key.AddDays(1);
                 var t = KpiTotals.From(g);
-                return new DaySummary(DateOnly.FromDateTime(g.Key), Coverage(t.Valid, dayStart, dayEnd), t.UptimePct);
+                return new DaySummary(DateOnly.FromDateTime(g.Key), Coverage(t.Valid, dayStart, dayEnd), t.UptimePct, t.Valid);
             })
             .OrderBy(d => d.DateUtc)
             .ToList();
 
-        var worstHours = minutes
+        var ranked = minutes
             .GroupBy(m => new DateTime(m.MinuteUtc.Year, m.MinuteUtc.Month, m.MinuteUtc.Day,
                                        m.MinuteUtc.Hour, 0, 0, DateTimeKind.Utc))
             .Select(g => new WindowSummary(g.Key, KpiTotals.From(g)))
             .Where(w => w.Totals.Valid >= MinValidSecondsPerHour)
             .OrderBy(w => w.Totals.UptimePct)
             .ThenBy(w => w.StartUtc)
-            .Take(3)
             .ToList();
 
+        var tied = ranked.TakeWhile(w => w.Totals.UptimePct == ranked[0].Totals.UptimePct).Count();
+
+        // First minute with usable data. Later than fromUtc when monitoring started mid-period.
+        DateTime? dataFrom = minutes.Where(m => m.SamplesValid > 0).Select(m => (DateTime?)m.MinuteUtc).Min();
+
         return new PeriodSummary(fromUtc, toUtc, Coverage(totals.Valid, fromUtc, toUtc),
-            totals, minUptimePct, meets, days, worstHours);
+            totals, minUptimePct, meets, days, ranked.Take(3).ToList(), ranked.Count, tied,
+            dataFrom, dataFrom is { } d ? Coverage(totals.Valid, d, toUtc) : null);
     }
 
     private static decimal Coverage(long validSeconds, DateTime from, DateTime to) =>

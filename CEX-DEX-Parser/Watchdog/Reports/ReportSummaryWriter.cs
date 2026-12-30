@@ -16,9 +16,7 @@ public sealed partial class ReportSummaryWriter(ILlmClient llm, ILogger<ReportSu
     You write the opening paragraph of a weekly liquidity report for the founder of a crypto token.
     You receive a JSON object of facts that were already computed.
 
-    Write exactly 2 short sentences in plain English:
-    1. How much of the time liquidity was within target on each exchange, and what the requirement was.
-    2. For each exchange where metRequirement is false, name its weakest check and how much of the time it was met. If every exchange met the requirement, say that instead.
+    Write exactly 1 short sentence in plain English: how much of the time liquidity was within target on each exchange, and what the requirement was.
 
     Rules:
     - Copy numbers exactly as they appear. Never calculate, round, add or compare numbers yourself.
@@ -27,6 +25,7 @@ public sealed partial class ReportSummaryWriter(ILlmClient llm, ILogger<ReportSu
     - Say "target", never "contract". Never say "uptime": readers would think the exchange was offline.
     - Describe only what the facts say. No questions, no advice, no trading advice.
     - Reply with ONE JSON object and nothing else: {"summary": "..."}
+    - Do not mention spread or depth, and do not say why a requirement was missed: the next sentence, written elsewhere, covers that.
     """;
 
     public async Task<string?> WriteAsync(WeeklyReport report, CancellationToken ct)
@@ -46,8 +45,7 @@ public sealed partial class ReportSummaryWriter(ILlmClient llm, ILogger<ReportSu
                 }
 
                 var unknown = UnknownNumbers(text, facts);
-                if (unknown.Count == 0) return $"{text} {Question(report)}";
-                logger.LogWarning("Report summary attempt {Attempt}: numbers not in the facts: {Numbers}",
+                if (unknown.Count == 0) return $"{text} {Findings(report)} {Question(report)}"; logger.LogWarning("Report summary attempt {Attempt}: numbers not in the facts: {Numbers}",
                     attempt, string.Join(", ", unknown));
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -90,20 +88,15 @@ public sealed partial class ReportSummaryWriter(ILlmClient llm, ILogger<ReportSu
     private static object Facts(WeeklyReport r) => new
     {
         r.Token,
-        From = r.FromUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        From = r.DataFromUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         To = r.ToUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         Exchanges = r.Venues.Select(v => new
         {
             Name = v.Venue.ToUpperInvariant(),
-            MonitoringCoveragePct = R1(v.Summary.CoveragePct),
+            MonitoringCoveragePct = R1(v.Summary.CoverageSinceDataPct),
             TimeWithinTargetPct = R1(v.Summary.Totals.UptimePct),
             RequiredTimeWithinTargetPct = R1(v.Target.MinUptimePct),
             MetRequirement = v.Summary.MeetsUptimeTarget,
-            WeakestCheck = Weakest(v.Summary.Totals).Name,
-            WeakestCheckOkPct = Weakest(v.Summary.Totals).Pct,
-            SpreadOkPct = R1(v.Summary.Totals.SpreadOkPct),
-            BuySideDepthOkPct = R1(v.Summary.Totals.BidOkPct),
-            SellSideDepthOkPct = R1(v.Summary.Totals.AskOkPct),
             MinDepthUsdPerSide = Math.Round(v.Target.MinDepthUsdPerSide, MidpointRounding.AwayFromZero),
             DepthBandPct = R1(v.Target.DepthBandPct),
             BreachCount = v.Breaches.Count,
@@ -130,11 +123,35 @@ public sealed partial class ReportSummaryWriter(ILlmClient llm, ILogger<ReportSu
     }
 
     /// <summary>The check with the lowest percentage. Checks that tie are all named.</summary>
-    private static (string Name, decimal? Pct) Weakest(KpiTotals t)
+    private static (string Name, decimal? Pct, int Count) Weakest(KpiTotals t)
     {
         (string Name, decimal? Pct)[] checks =
             [("spread", R1(t.SpreadOkPct)), ("buy-side depth", R1(t.BidOkPct)), ("sell-side depth", R1(t.AskOkPct))];
         var min = checks.Min(c => c.Pct);
-        return (string.Join(" and ", checks.Where(c => c.Pct == min).Select(c => c.Name)), min);
+        var names = checks.Where(c => c.Pct == min).Select(c => c.Name).ToList();
+        var text = names.Count == 1 ? names[0] : $"{string.Join(", ", names[..^1])} and {names[^1]}";
+        return (text, min, names.Count);
     }
+
+    public static string Findings(WeeklyReport r)
+    {
+        var missed = r.Venues.Where(v => v.Summary.MeetsUptimeTarget == false).ToList();
+        if (missed.Count > 0) return string.Join(" ", missed.Select(Finding));
+        return r.Venues.Any(v => v.Summary.MeetsUptimeTarget is null) ? "No measured exchange missed the requirement."
+            : r.Venues.Count == 1 ? "The requirement was met." : "Every exchange met the requirement.";
+    }
+
+    private static string Finding(VenueReport v)
+    {
+        var name = v.Venue.ToUpperInvariant();
+        var weakest = Weakest(v.Summary.Totals);
+        if (weakest.Pct >= v.Target.MinUptimePct)
+            return $"{name} missed the requirement although each check on its own was met at least {P(v.Target.MinUptimePct)} of the time: " +
+                   $"the checks did not always fail at the same moment. The lowest was {weakest.Name}, at {P(weakest.Pct)}.";
+        return weakest.Count == 1
+            ? $"{name} missed the requirement; its weakest check was {weakest.Name}, met {P(weakest.Pct)} of the time."
+            : $"{name} missed the requirement; its weakest checks were {weakest.Name}, each met {P(weakest.Pct)} of the time.";
+    }
+
+    private static string P(decimal? v) => v is { } x ? x.ToString("0.0", CultureInfo.InvariantCulture) + "%" : "n/a";
 }
