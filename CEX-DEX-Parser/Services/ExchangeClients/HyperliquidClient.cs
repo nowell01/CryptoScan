@@ -14,7 +14,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
         private static readonly SemaphoreSlim CacheLock = new(1, 1);
         private static Dictionary<string, (decimal Price, decimal Volume)>? _cache;
         private static DateTime _cacheTime = DateTime.MinValue;
-        private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(10);   // must stay shorter than the 15 s scan
 
         // Hyperliquid lists some small-priced coins in units of 1000 (kPEPE = 1000 PEPE)
         private static readonly Dictionary<string, string> KAssets = new(StringComparer.OrdinalIgnoreCase)

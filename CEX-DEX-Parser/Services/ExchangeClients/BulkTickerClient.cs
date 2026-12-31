@@ -12,7 +12,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
     /// </summary>
     public abstract class BulkTickerClient(IHttpClientFactory factory, ILogger logger)
     {
-        private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(20);   // shorter than the 30 s scan
+        private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(10);   // must stay shorter than the 15 s scan
         private readonly SemaphoreSlim _lock = new(1, 1);
         private Dictionary<string, Ticker>? _cache;
         private DateTime _checkedAt = DateTime.MinValue;

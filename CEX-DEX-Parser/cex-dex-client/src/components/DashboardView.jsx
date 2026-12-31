@@ -1,10 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
 import { fetchPrices, fetchAlertHistory } from '../services/api';
-import { createHubConnection } from '../services/signalr';
 import Header from './Header';
 import Dashboard from './Dashboard';
 import AlertsSidebar from './AlertsSidebar';
 import AiSummaryPanel from './AiSummaryPanel';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { createHubConnection, startHubConnection } from '../services/signalr';
+
+const PUSH_TIMEOUT_MS = 45_000;   // three missed 15 s pushes = the socket is not working
 
 const MAX_ALERTS = 200;
 
@@ -14,7 +16,8 @@ export default function DashboardView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
-  const [refreshing, setRefreshing] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
+    const lastPushAt = useRef(0);
 
   const loadPrices = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -42,25 +45,33 @@ export default function DashboardView() {
     }
   }, []);
 
-  useEffect(() => {
-    loadPrices();
-    loadAlerts();
-    const iv = setInterval(() => loadPrices(), 30_000);
-    return () => clearInterval(iv);
-  }, [loadPrices, loadAlerts]);
+    useEffect(() => {
+        loadPrices();
+        loadAlerts();
+        // Fallback only: poll when the socket has gone quiet
+        const iv = setInterval(() => {
+            if (Date.now() - lastPushAt.current > PUSH_TIMEOUT_MS) loadPrices();
+        }, 30_000);
+        return () => clearInterval(iv);
+    }, [loadPrices, loadAlerts]);
 
-  useEffect(() => {
-    const conn = createHubConnection();
+    useEffect(() => {
+        const conn = createHubConnection();
 
-    conn.start().catch(() => { /* prices still refresh by polling */ });
+        conn.on('PricesUpdated', (data) => {
+            lastPushAt.current = Date.now();
+            setPairs(data);
+            setLastUpdated(new Date());
+            setError(null);
+            setLoading(false);
+        });
 
-    conn.on('AlertTriggered', (alert) => {
-      setAlerts(prev => [alert, ...prev].slice(0, MAX_ALERTS));
-    });
+        conn.on('AlertTriggered', (alert) => {
+            setAlerts(prev => [alert, ...prev].slice(0, MAX_ALERTS));
+        });
 
-    return () => { conn.stop(); };
-  }, []);
-
+        return startHubConnection(conn);
+    }, []);
   return (
     <>
       <Header
