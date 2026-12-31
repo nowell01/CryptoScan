@@ -12,9 +12,6 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
     /// </summary>
     public abstract class BulkTickerClient(IHttpClientFactory factory, ILogger logger)
     {
-        // Below this 24h volume a quote is not a real market (HTX STRK: $681/day, 12% off everyone else)
-        public const decimal MinVolumeUsd = 5_000m;
-
         private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(20);   // shorter than the 30 s scan
         private readonly SemaphoreSlim _lock = new(1, 1);
         private Dictionary<string, Ticker>? _cache;
@@ -39,7 +36,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
             foreach (var market in MarketNames(baseAsset))
             {
                 if (!tickers.TryGetValue(market, out var t)) continue;
-                if (t.Bid <= 0 || t.Ask < t.Bid || t.VolumeUsd < MinVolumeUsd) continue;
+                if (t.Bid <= 0 || t.Ask < t.Bid) continue;
 
                 return new ExchangePrice
                 {

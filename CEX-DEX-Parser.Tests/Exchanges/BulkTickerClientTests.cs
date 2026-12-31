@@ -70,7 +70,6 @@ public class BulkTickerClientTests
     }
 
     [Theory]
-    [InlineData("0.0531", "0.0535", "681")]     // real HTX STRK reading: live quotes, dead market
     [InlineData("0", "0.0535", "50000")]        // nobody is buying
     [InlineData("", "", "50000")]               // Gate sends "" for an empty side
     public async Task UntradableMarket_IsRejected(string bid, string ask, string volume)
@@ -113,5 +112,13 @@ public class BulkTickerClientTests
         await Task.WhenAll(Enumerable.Range(0, 24).Select(_ => client.GetPriceAsync("BTC/USDT")));
 
         Assert.Equal(1, http.Calls);
+    }
+
+    [Fact]
+    public async Task LowVolumeMarket_IsStillReturned()     // the dashboard shows it; ArbitrageDetector ignores it
+    {
+        var body = """[{"currency_pair":"STRK_USDT","highest_bid":"0.0531","lowest_ask":"0.0535","quote_volume":"681"}]""";
+
+        Assert.Equal(681m, (await Create("Gate", body).Client.GetPriceAsync("STRK/USDT"))!.Volume24h);
     }
 }
