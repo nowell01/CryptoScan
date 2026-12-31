@@ -180,21 +180,6 @@
   opacity: 0.5;
 }
 
-.ai-badge {
-  padding: 2px 8px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.ai-badge--quiet { color: var(--gray-mid); }
-.ai-badge--normal { color: var(--purple); }
-.ai-badge--busy { color: var(--spread-mid); }
-.ai-badge--suspicious { color: var(--spread-high); }
-
 .ai-summary__hint {
   margin: 10px 0 0;
   font-size: 12px;

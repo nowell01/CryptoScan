@@ -9,7 +9,6 @@ const RANGES = [
   { hours: 336, label: '14D' },
 ];
 
-const LEVELS = ['quiet', 'normal', 'busy', 'suspicious'];
 const CONTENT_ID = 'ai-summary-content';
 
 export default function AiSummaryPanel() {
@@ -38,7 +37,6 @@ export default function AiSummaryPanel() {
   }
 
   const s = data?.summary;
-  const level = LEVELS.includes(s?.activityLevel) ? s.activityLevel : 'normal';
   const usedModel = data && data.model !== 'none';
   const hasResult = Boolean(data || error);
 
@@ -60,7 +58,6 @@ export default function AiSummaryPanel() {
           </button>
           <span className="ai-summary__chip">AI</span>
           <h2 className="ai-summary__title">Alert Summary</h2>
-          {s && <span className={`ai-badge ai-badge--${level}`}>{level}</span>}
         </div>
 
         <div className="ai-summary__controls">

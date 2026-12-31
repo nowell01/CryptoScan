@@ -1,0 +1,58 @@
+.il { display: block; width: 100%; max-height: 21vh; min-height: 120px; margin-bottom: 6px; }
+.il text { font: 500 11px var(--font-main); fill: var(--gray-light); font-variant-numeric: tabular-nums; }
+.il .il-strong { font-weight: 700; fill: var(--white); }
+.il-card { fill: var(--bg); stroke: #3a3a3a; }
+.il-dim { fill: #3a3a3a; }
+.il-paw { fill: var(--magenta); }
+.il-track, .il-rule { stroke: #333; }
+.il-track, .il-fill { stroke-width: 4; stroke-linecap: round; }
+.il-fill { stroke: var(--purple); }
+.il-knob circle { fill: var(--white); stroke: var(--magenta); stroke-width: 2.5; }
+.il-ask { fill: var(--spread-high); }
+.il-bid { fill: var(--spread-low); }
+.il-bar { fill: var(--purple); }
+.il-level { opacity: 0.8; transform-box: fill-box; transform-origin: right; }
+.il-wire { stroke: #3a3a3a; }
+.il-packets { stroke: var(--magenta); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 3 30; }
+.il-halo { stroke: var(--purple); opacity: 0.5; stroke-dasharray: 3 5; transform-origin: 252px 75px; }
+.il-telegram { fill: #17212b; stroke: #2b5278; }
+.il-telegram-dot { fill: #229ed9; }
+.il-grow { transform-box: fill-box; transform-origin: bottom; }
+.il text.il-ok { fill: var(--spread-low); font-weight: 700; }
+.il text.il-bad { fill: var(--spread-high); font-weight: 700; }
+.il-mark { stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.il-mark.il-ok { stroke: var(--spread-low); }
+.il-mark.il-bad { stroke: var(--spread-high); }
+.il-target { stroke: var(--spread-mid); stroke-dasharray: 5 4; }
+.il-depth { stroke: var(--spread-high); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.il-depth--ok { stroke: var(--spread-low); }
+.il-hit, .il-ping { fill: var(--spread-high); transform-origin: 142px 84px; }
+.il-ping { opacity: 0; }
+.il-ring-track, .il-ring { stroke-width: 7; }
+.il-ring-track { stroke: #2c2c2c; }
+.il-ring { stroke: var(--magenta); stroke-dasharray: 92 100; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .il-packets { animation: il-flow 2.4s linear calc(var(--i) * -0.7s) infinite; }
+  .il-level { animation: il-level 1.8s ease-in-out calc(var(--i) * -0.45s) infinite alternate; }
+  .il-halo { animation: il-spin 24s linear infinite; }
+  .il-ping { animation: il-ping 2s ease-out infinite; }
+
+  /* These play when their scene arrives */
+  .has-arrived .il-knob { animation: il-knob 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) calc(0.2s + var(--i) * 0.15s) backwards; }
+  .has-arrived .il-grow { animation: il-grow 0.6s ease-out calc(0.3s + var(--i) * 0.07s) backwards; }
+  .has-arrived .il-pop { animation: il-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.7s backwards; }
+  .has-arrived .il-mark { animation: il-draw 0.4s ease-out calc(0.5s + var(--i) * 0.2s) backwards; }
+  .has-arrived .il-depth { animation: il-draw 1.5s ease-in-out 0.3s backwards; }
+  .has-arrived .il-ring { animation: il-ring 1.2s ease-out 0.3s backwards; }
+}
+
+@keyframes il-flow { from { stroke-dashoffset: 33; } to { stroke-dashoffset: 0; } }
+@keyframes il-level { from { transform: scaleX(0.5); } }
+@keyframes il-spin { to { transform: rotate(360deg); } }
+@keyframes il-ping { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(3.4); } }
+@keyframes il-knob { from { transform: translateX(var(--from)); } }
+@keyframes il-grow { from { transform: scaleY(0); } }
+@keyframes il-pop { from { opacity: 0; transform: translateY(14px); } }
+@keyframes il-draw { from { stroke-dashoffset: 1; } }
+@keyframes il-ring { from { stroke-dasharray: 0 100; } }

@@ -1,27 +1,68 @@
 .welcome {
+  position: relative;
   height: 100%;
-  overflow-y: auto;
+  overflow: hidden auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0 24px;
-  background:
-    radial-gradient(ellipse 70% 45% at 50% 0%, var(--purple-dim), transparent 70%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .welcome > * {
+  flex-shrink: 0;
+  width: calc(100% - 48px);
+  max-width: 1120px;
+}
+
+.welcome > .welcome-hero {
   width: 100%;
-  max-width: 1040px;
+  max-width: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Hero */
 .welcome-hero {
+  position: relative;
+  display: grid;
+  min-height: 100vh;
+  overflow: clip;
+}
+
+.welcome-hero__inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 56px;
+  align-items: center;
+  width: calc(100% - 64px);
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px 0;
+}
+
+.welcome-hero__copy::before {
+  /* Quiets the background lines behind the text */
+  content: '';
+  position: absolute;
+  inset: -60px -40px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(13, 13, 13, 0.92) 55%, transparent);
+}
+
+.welcome-hero__copy {
+  position: relative;
+  z-index: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 96px 0 56px;
+  align-items: flex-start;
 }
 
 .welcome-logo {
@@ -32,9 +73,9 @@
 .welcome-title {
   max-width: 760px;
   font-family: var(--font-display);
-  font-size: clamp(28px, 4.2vw, 46px);
+  font-size: clamp(32px, 4.3vw, 58px);
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.08;
   letter-spacing: -0.01em;
   color: var(--white);
   text-wrap: balance;
@@ -52,7 +93,6 @@
 .welcome-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 12px;
   margin-top: 32px;
 }
@@ -72,7 +112,11 @@
   transition: background var(--transition), box-shadow var(--transition), border-color var(--transition), color var(--transition);
 }
 
+.welcome-word { display: inline-block; }
+
 .welcome-cta {
+  position: relative;
+  overflow: hidden;
   border: 1px solid var(--purple);
   background: linear-gradient(135deg, var(--purple), var(--magenta));
   color: var(--white);
@@ -100,7 +144,12 @@
   outline-offset: 2px;
 }
 
+.welcome-eyebrow .dog { width: 24px; margin: -3px 0; }
+
 .welcome-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 14px;
   padding: 4px 12px;
   border: 1px solid var(--border-glow);
@@ -115,7 +164,7 @@
 
 /* Sections */
 .welcome-section {
-  margin-top: 64px;
+  margin-top: 112px;
 }
 
 .welcome-section-lead {
@@ -141,12 +190,6 @@
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-}
-
-.welcome-card--plain {
-  background: transparent;
-  border-left: 2px solid var(--purple);
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
 }
 
 .welcome-card__tag {
@@ -184,40 +227,40 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Border glow that follows the pointer */
+.glow { position: relative; }
+
+.glow::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), var(--magenta), transparent 70%);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .glow:hover::after { opacity: 1; }
+}
+
 /* How it works */
 .welcome-steps {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 16px;
-  margin-top: 20px;
   list-style: none;
 }
 
-.welcome-step {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 22px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-
-.welcome-step__num {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1;
-  background: linear-gradient(135deg, var(--purple), var(--magenta));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
+.welcome-step__num { margin-right: 10px; color: var(--magenta); }
 
 /* Contacts */
 .welcome-contacts {
-  margin-top: 64px;
-  padding: 28px;
+  position: relative;
+  margin-top: 240px;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -226,8 +269,9 @@
 
 .welcome-section-title {
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: clamp(24px, 3vw, 34px);
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--white);
 }
 
@@ -287,30 +331,98 @@
   white-space: nowrap;
 }
 
+/* Opaque, so it covers the lower part of the dog behind it */
+.welcome-contacts__card {
+  position: relative;
+  padding: 28px;
+  border-radius: inherit;
+  background: var(--bg-card);
+}
+
+.welcome-contacts .perch { right: 48px; }
+
+.welcome-scroll {
+  position: absolute;
+  bottom: 12vh;
+  left: 0;
+  font-size: 13px;
+  color: var(--gray-light);
+}
+
+.welcome-scroll::after {
+  content: '';
+  display: block;
+  width: 9px;
+  height: 9px;
+  margin: 4px auto 0;
+  border: solid var(--magenta);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+@media (max-height: 800px) {
+  .welcome-scroll { display: none; }
+}
+
 /* Footer */
 .welcome-footer {
   margin-top: auto;
   padding: 48px 0 28px;
   text-align: center;
   font-size: 12px;
-  color: var(--gray);
+  color: var(--gray-mid);
+}
+
+/* Decorative motion: only for people who have not asked for less of it */
+@media (prefers-reduced-motion: no-preference) {
+  .welcome { scroll-behavior: smooth; }
+
+  .welcome-scroll::after { animation: scroll-hint 1.6s ease-in-out infinite; }
+
+  /* Page flow (small screens): each section grows into place as it scrolls in */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .welcome > .welcome-section {
+      animation: section-in linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 40%;
+    }
+  }
+
+  .welcome-word {
+    animation: word-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: calc(var(--i) * 55ms);
+  }
+
+  .welcome-cta::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%);
+    transform: translateX(-100%);
+    animation: cta-sweep 5s ease-in-out 2s infinite;
+  }
+
+}
+
+@keyframes section-in { from { opacity: 0.2; transform: scale(0.88); } }
+@keyframes scroll-hint { 50% { transform: translate(4px, 4px); } }
+@keyframes word-rise { from { opacity: 0; transform: translateY(0.6em) rotate(2deg); } }
+@keyframes cta-sweep { 30%, 100% { transform: translateX(100%); } }
+
+@media (max-width: 1023px) {
+  .welcome-hero__inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    justify-items: center;
+  }
+
+  .welcome-hero__terminal { width: 100%; max-width: 620px; }
 }
 
 @media (max-width: 640px) {
-  .welcome {
-    padding: 0 16px;
-  }
-
-  .welcome-hero {
-    padding: 64px 0 40px;
-  }
-
-  .welcome-section {
-    margin-top: 44px;
-  }
-
-  .welcome-contacts {
-    margin-top: 40px;
-    padding: 20px;
-  }
+  .welcome > * { width: calc(100% - 32px); }
+  .welcome-hero__inner { width: calc(100% - 32px); padding: 40px 0; }
+  .welcome-section { margin-top: 72px; }
+  .welcome-contacts { margin-top: 220px; }
+  .welcome-contacts__card { padding: 20px; }
 }

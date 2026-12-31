@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { fetchPrices, fetchAlertHistory } from '../services/api';
 import { createHubConnection } from '../services/signalr';
 import Header from './Header';
@@ -8,15 +8,13 @@ import AiSummaryPanel from './AiSummaryPanel';
 
 const MAX_ALERTS = 200;
 
-export default function DashboardView({ onHome }) {
+export default function DashboardView() {
   const [pairs, setPairs] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [connected, setConnected] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const connRef = useRef(null);
 
   const loadPrices = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -53,19 +51,12 @@ export default function DashboardView({ onHome }) {
 
   useEffect(() => {
     const conn = createHubConnection();
-    connRef.current = conn;
 
-    conn.start()
-      .then(() => setConnected(true))
-      .catch(() => setConnected(false));
+    conn.start().catch(() => { /* prices still refresh by polling */ });
 
     conn.on('AlertTriggered', (alert) => {
       setAlerts(prev => [alert, ...prev].slice(0, MAX_ALERTS));
     });
-
-    conn.onclose(() => setConnected(false));
-    conn.onreconnecting(() => setConnected(false));
-    conn.onreconnected(() => setConnected(true));
 
     return () => { conn.stop(); };
   }, []);
@@ -73,11 +64,9 @@ export default function DashboardView({ onHome }) {
   return (
     <>
       <Header
-        connected={connected}
         lastUpdated={lastUpdated}
         refreshing={refreshing}
         onRefresh={() => loadPrices(true)}
-        onHome={onHome}
       />
       <AiSummaryPanel />
       <div className="app-body">

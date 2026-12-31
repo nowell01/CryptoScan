@@ -1,3 +1,4 @@
+import { HOME, linkTo } from '../router';
 import './Header.css';
 import { FaTelegramPlane, FaGithub } from 'react-icons/fa';
 
@@ -6,26 +7,16 @@ function formatTime(date) {
   return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-export default function Header({ connected, lastUpdated, refreshing, onRefresh, onHome }) {
-  const brand = (
-    <>
-      <span className="header-logo">
-        <span className="logo-crypto">Crypto</span>
-        <span className="logo-scan">Scan</span>
-      </span>
-      <span className="header-tagline">Arbitrage Dashboard</span>
-    </>
-  );
-
+export default function Header({ lastUpdated, refreshing, onRefresh }) {
   return (
     <header className="header">
-      {onHome ? (
-        <button type="button" className="header-brand header-brand--link" onClick={onHome} aria-label="Home" title="Back to home">
-          {brand}
-        </button>
-      ) : (
-        <div className="header-brand">{brand}</div>
-      )}
+      <a className="header-brand" {...linkTo(HOME)} aria-label="CryptoScan home" title="Back to home">
+        <span className="header-logo">
+          <span className="logo-crypto">Crypto</span>
+          <span className="logo-scan">Scan</span>
+        </span>
+        <span className="header-tagline">Arbitrage Dashboard</span>
+      </a>
 
       <div className="header-meta">
         <div className="header-updated">
