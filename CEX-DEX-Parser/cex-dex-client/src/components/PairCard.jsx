@@ -45,7 +45,6 @@ function formatTs(ts) {
 
 export default function PairCard({ pair }) {
   const { symbol, spread, spreadPercent, highestExchange, lowestExchange, prices = [] } = pair;
-  const spreadClass = getSpreadClass(spreadPercent);
 
   const sorted = [...prices].sort((a, b) => b.price - a.price);
 
@@ -59,7 +58,7 @@ export default function PairCard({ pair }) {
           <span className="symbol-quote">{symbol?.split('/')[1]}</span>
         </div>
 
-        <div className={`spread-badge spread-${spreadClass}`}>
+        <div className={`pair-spread pair-spread--${getSpreadClass(spreadPercent)}`}>
           <span className="spread-label">Spread</span>
           <span className="spread-value">{spreadPercent?.toFixed(3)}%</span>
         </div>

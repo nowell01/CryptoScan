@@ -1,0 +1,162 @@
+.welcome > .journey { width: 100%; max-width: none; }
+.journey { position: relative; }
+.journey-anchor { position: absolute; left: 0; }
+
+.journey-view {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: clip; /* unlike hidden, focus cannot scroll it sideways to a parked scene */
+}
+
+.world canvas, .wall canvas { display: block; width: 100%; height: 100%; }
+.world { position: absolute; inset: 0; }
+.wall { position: absolute; z-index: 3; inset: auto 0 0; height: 50vh; pointer-events: none; }
+
+/* Same backdrop behind the normal page flow */
+.welcome > .world--flow { position: sticky; top: 0; width: 100%; max-width: none; height: 100vh; margin-bottom: -100vh; }
+.world--flow .world { inset: 0; }
+.welcome > .world--flow ~ * { position: relative; }
+
+/* Actors */
+.actor { position: absolute; top: 0; left: 0; }
+.actor-dog { z-index: 1; width: 380px; height: 515px; transform-origin: 50% 100% !important; pointer-events: none; }
+/* No hard edge at the shoulders while it is between perches */
+.actor-dog .dog { mask-image: linear-gradient(#000 70%, transparent 96%); }
+.actor-term { z-index: 2; transform-origin: 50% 100%; }
+.actor-term .term-scene { max-width: none; padding-top: 0; }
+.actor-panel { z-index: 2; width: 480px; }
+.actor.is-off { visibility: hidden; }
+.actor-panel .stage { background: #0b0b0b; box-shadow: 0 0 90px -20px var(--border-glow); }
+
+.dog-rings i {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 90%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 2px solid var(--spread-high);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.dog-rings i.is-on { animation: guard-ring 2.4s linear calc(var(--i) * -0.8s) infinite; }
+.actor-dog .guard-bubble { right: -30px; top: -34px; }
+.guard-bubble.is-on { opacity: 1; transform: none; }
+
+/* The dog's gaze, falling on the panel it is measuring */
+.panel-beam {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 100%;
+  height: 72%;
+  translate: -50% 0;
+  background: linear-gradient(rgba(224, 64, 251, 0.34), rgba(224, 64, 251, 0));
+  clip-path: polygon(44% 0, 56% 0, 88% 100%, 12% 100%);
+  transform-origin: 50% 0;
+  pointer-events: none;
+  animation: beam-sweep 4.5s ease-in-out infinite alternate;
+}
+
+.panel-beam--depth { clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); }
+@keyframes beam-sweep { from { rotate: -9deg; } to { rotate: 9deg; } }
+
+/* Scenes: text only, laid out around the actors */
+.scene { position: absolute; z-index: 4; inset: 0; pointer-events: none; }
+.scene :is(a, button, article, li, .welcome-contacts__card) { pointer-events: auto; }
+.scene.is-off { inset: 0 -200% 0 200%; }
+.scene.is-off * { animation-play-state: paused !important; pointer-events: none; }
+
+.scene-body {
+  position: absolute;
+  inset: 0;
+  width: calc(100% - 128px);
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.scene-side { position: absolute; top: 50%; translate: 0 -50%; width: calc(100% - 550px); max-width: 560px; }
+.scene-side--right { right: 0; }
+.scene-side--hero { width: 45%; max-width: 580px; }
+.scene-side--guard { width: 44%; }
+
+/* Cards hang from a fixed line, which is also where the dog sits */
+.scene-head { position: absolute; bottom: calc(58vh + 34px); left: 0; max-width: 56%; }
+.scene-cards { position: absolute; top: 42vh; inset-inline: 0; }
+.scene-cards :is(.welcome-grid, .welcome-steps) { margin: 0; grid-template-columns: repeat(3, 1fr); }
+.scene-cards :is(.welcome-card, .welcome-step) { padding: 18px 20px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.scene .welcome-section-title { font-size: clamp(34px, 4.2vw, 58px); line-height: 1.04; }
+.scene .welcome-contacts { position: absolute; top: 46vh; inset-inline: 0; margin: 0; }
+.scene .welcome-contacts .perch { display: none; }
+.scene .welcome-footer { position: absolute; inset: auto 0 2vh; padding: 0; color: var(--gray-light); }
+.scene .welcome-footer span { padding: 4px 10px; border-radius: var(--radius-sm); background: var(--bg); }
+
+/* Persistent name bar, shown once the hero is gone */
+.hud {
+  position: absolute;
+  z-index: 50;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+  padding: 0 32px;
+  pointer-events: none;
+  transition: opacity 0.5s ease, translate 0.5s ease, visibility 0.5s;
+}
+
+.hud a { pointer-events: auto; }
+.hud.is-hidden { opacity: 0; translate: 0 -100%; visibility: hidden; }
+
+.hud-name { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-size: 17px; font-weight: 700; }
+.hud-name .dog { width: 34px; }
+
+.hud-cta {
+  padding: 8px 16px;
+  border: 1px solid var(--purple);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hud-cta:hover { background: var(--purple); }
+
+.journey-nav { position: absolute; z-index: 50; right: 10px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; }
+.journey-nav button { position: relative; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+
+.journey-nav button::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border-radius: 99px;
+  background: var(--gray-mid);
+  transition: transform 0.35s ease, background 0.35s ease;
+}
+
+.journey-nav button:hover::before { background: var(--white); }
+.journey-nav button.is-current::before { background: var(--magenta); transform: scaleY(3); }
+
+.journey-nav span {
+  position: absolute;
+  right: 30px;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--white);
+  font: 500 12px var(--font-main);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.journey-nav button:is(:hover, :focus-visible) span { opacity: 1; }
+.journey-nav button:focus-visible, .hud-cta:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
