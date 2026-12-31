@@ -19,10 +19,6 @@ export default function Header({ lastUpdated, refreshing, onRefresh }) {
       </a>
 
       <div className="header-meta">
-        <div className="header-updated">
-          <span className="meta-label">Updated</span>
-          <span className="meta-value">{formatTime(lastUpdated)}</span>
-        </div>
 
         <button
           className={`refresh-btn ${refreshing ? 'spinning' : ''}`}
