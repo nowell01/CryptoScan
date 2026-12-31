@@ -12,7 +12,7 @@ namespace CEX_DEX_Parser.Services.ExchangeClients
         // One request returns every product, so 21 symbols cost 1 call instead of about 32.
         // static: the client is scoped, so instance fields would be empty on every cycle
         private static readonly SemaphoreSlim CacheLock = new(1, 1);
-        private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(20);   // shorter than the 30 s scan
+        private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(10);   // must stay shorter than the 15 s scan
         private static Dictionary<string, (decimal Price, decimal BaseVolume)>? _cache;
         private static DateTime _checkedAt = DateTime.MinValue;
 

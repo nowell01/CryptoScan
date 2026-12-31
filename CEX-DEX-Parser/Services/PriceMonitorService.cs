@@ -1,3 +1,7 @@
+using CEX_DEX_Parser.Hubs;
+using CEX_DEX_Parser.Mappers;
+using CEX_DEX_Parser.Models;
+using Microsoft.AspNetCore.SignalR;
 using CEX_DEX_Parser.Services.Storage;
 using static CEX_DEX_Parser.Services.Storage.StorageInterfaces;
 
@@ -13,12 +17,15 @@ namespace CEX_DEX_Parser.Services
         private DateTime _lastAlertCheck = DateTime.MinValue;
 
         // Same default pairs as PricesController — TrackedPairs.cs is a single source of truth
+        private readonly IHubContext<AlertHub> _hub;
 
-        public PriceMonitorService(IServiceProvider services, ILogger<PriceMonitorService> logger, PriceCache cache)
+        public PriceMonitorService(IServiceProvider services, ILogger<PriceMonitorService> logger,
+            PriceCache cache, IHubContext<AlertHub> hub)
         {
             _services = services;
             _logger = logger;
             _cache = cache;
+            _hub = hub;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -40,7 +47,22 @@ namespace CEX_DEX_Parser.Services
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
-        
+
+        // A slow or broken browser connection must never delay the scan or the alerts
+        private async Task PushPricesAsync(List<PriceComparison> comparisons)
+        {
+            if (comparisons.Count == 0) return;   // every exchange failed: keep the last prices on screen
+
+            try
+            {
+                var dto = comparisons.Select(PriceComparisonMapper.ToDto).ToList();
+                await _hub.Clients.All.SendAsync("PricesUpdated", dto).WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Price push failed: {Message}", ex.Message);
+            }
+        }
 
         private async Task RunCycleAsync()
         {
@@ -55,6 +77,7 @@ namespace CEX_DEX_Parser.Services
 
             // 1. Every 30 s: refresh the cache the dashboard reads from
             _cache.Set(comparisons);
+            await PushPricesAsync(comparisons);
 
             if (DateTime.UtcNow - _lastAlertCheck < _alertInterval) return;
             _lastAlertCheck = DateTime.UtcNow;
